@@ -3,7 +3,8 @@ import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
 
-export type UserRole = "admin" | "financeManager" | "pos" | "customer" | "rider";
+// "manager" = store Manager: Daily Closing, Transactions, POS and Bills (see services/managerService.ts).
+export type UserRole = "admin" | "financeManager" | "manager" | "pos" | "customer" | "rider";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY!,

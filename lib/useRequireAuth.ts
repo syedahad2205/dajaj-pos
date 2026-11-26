@@ -7,6 +7,7 @@ import { hasAdminBypassSession } from "@/lib/devAuth";
 import { auth } from "@/lib/firebase";
 import { getAdminProfile } from "@/services/adminService";
 import { getFinanceManagerProfile } from "@/services/financeManagerService";
+import { isActiveManager } from "@/services/managerService";
 import { getPosStaffProfile, getPosStaffProfileByEmail } from "@/lib/firestore";
 import type { UserRole } from "@/lib/firebase";
 
@@ -21,14 +22,33 @@ import type { UserRole } from "@/lib/firebase";
 // cannot grant access to anything the rules wouldn't already allow.
 const roleResolutionCache = new Map<string, UserRole | null>();
 
-export function useRequireAuth(requiredRole?: UserRole) {
+/** Where a store Manager lands when they open a Finance page that isn't theirs. */
+export const MANAGER_HOME = "/admin/finance/closing";
+
+export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?: boolean } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const [authenticated, setAuthenticated] = useState(false);
   const [role, setRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const allowManager = options.allowManager ?? false;
 
   useEffect(() => {
+    // A Manager is let through only on pages that opt in (Daily Closing,
+    // Transactions); any other Finance page sends them to their home page.
+    const grantManagerOnFinancePage = () => {
+      if (!allowManager) {
+        setAuthenticated(false);
+        setRole(null);
+        router.replace(MANAGER_HOME);
+        setLoading(false);
+        return;
+      }
+      setAuthenticated(true);
+      setRole("manager");
+      setLoading(false);
+    };
+
     if ((requiredRole === "admin" || requiredRole === "pos") && hasAdminBypassSession()) {
       setAuthenticated(true);
       setRole("admin");
@@ -55,6 +75,10 @@ export function useRequireAuth(requiredRole?: UserRole) {
         // Only a granted role is ever cached (see roleResolutionCache above),
         // never a denial, so a cache hit here is always safe to trust.
         if (cachedRole) {
+          if (cachedRole === "manager") {
+            grantManagerOnFinancePage();
+            return;
+          }
           setAuthenticated(true);
           setRole(cachedRole);
           setLoading(false);
@@ -72,6 +96,11 @@ export function useRequireAuth(requiredRole?: UserRole) {
           return;
         }
         const managerProfile = await getFinanceManagerProfile(user.uid);
+        if ((!managerProfile || managerProfile.active === false) && (await isActiveManager(user.uid))) {
+          roleResolutionCache.set(cacheKey, "manager");
+          grantManagerOnFinancePage();
+          return;
+        }
         if (!managerProfile || managerProfile.active === false) {
           setAuthenticated(false);
           setRole(null);
@@ -102,6 +131,14 @@ export function useRequireAuth(requiredRole?: UserRole) {
           roleResolutionCache.set(cacheKey, "admin");
           setAuthenticated(true);
           setRole("admin");
+          setLoading(false);
+          return;
+        }
+        // …and so can store Managers (full POS + Bills).
+        if (await isActiveManager(user.uid)) {
+          roleResolutionCache.set(cacheKey, "manager");
+          setAuthenticated(true);
+          setRole("manager");
           setLoading(false);
           return;
         }
@@ -163,7 +200,7 @@ export function useRequireAuth(requiredRole?: UserRole) {
     });
 
     return () => unsubscribe();
-  }, [pathname, requiredRole, router]);
+  }, [pathname, requiredRole, router, allowManager]);
 
   return { authenticated, loading, role };
 }

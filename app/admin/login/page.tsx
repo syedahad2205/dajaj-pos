@@ -8,6 +8,8 @@ import { isAdminBypassAllowed } from "@/lib/devAuthShared";
 import { auth } from "@/lib/firebase";
 import { getAdminProfile, syncAdminProfile } from "@/services/adminService";
 import { getFinanceManagerProfile } from "@/services/financeManagerService";
+import { isActiveManager } from "@/services/managerService";
+import { MANAGER_HOME } from "@/lib/useRequireAuth";
 
 function AdminLoginContent() {
   const [email, setEmail] = useState("");
@@ -35,6 +37,9 @@ function AdminLoginContent() {
 
       const managerProfile = await getFinanceManagerProfile(uid);
       if (managerProfile && managerProfile.active !== false) return resolveRedirect("/admin/finance");
+
+      // Store Manager: Daily Closing, Transactions, POS, Bills.
+      if (await isActiveManager(uid)) return resolveRedirect(MANAGER_HOME);
 
       return null;
     },

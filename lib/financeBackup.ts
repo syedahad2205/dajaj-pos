@@ -72,6 +72,7 @@ export const BACKUP_COLLECTIONS: BackupCollectionConfig[] = [
   { name: "fin_settings", label: "Finance settings" },
   { name: "finance_stock_config", label: "Daily stock items & prices" },
   { name: "finance_managers", label: "Finance Managers", preferredColumns: ["name", "email", "active"] },
+  { name: "managers", label: "Store Managers", preferredColumns: ["name", "email", "active"] },
   { name: "quick_entry_payee_rules", label: "Quick Entry payee rules" },
   { name: "quick_entry_records", label: "Quick Entry records" },
   { name: "quick_entry_activity_logs", label: "Quick Entry activity log" },

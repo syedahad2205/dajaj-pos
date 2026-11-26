@@ -15,10 +15,15 @@ export function requireAdmin() {
 // "financeManager" for a restricted Finance Manager account — never both,
 // and never any other role. Every other admin page must keep using
 // requireAdmin() so Finance Manager stays excluded from it.
-export function requireFinanceAccess() {
-  return useRequireAuth("financeManager");
+//
+// Pass { allowManager: true } on the pages a store Manager may also use
+// (Daily Closing + history, Transactions) — role then resolves to "manager".
+// Without it, a Manager is redirected to Daily Closing.
+export function requireFinanceAccess(options: { allowManager?: boolean } = {}) {
+  return useRequireAuth("financeManager", options);
 }
 
+// Admin, store Manager ("manager") or active POS staff ("pos").
 export function requirePosStaff() {
   return useRequireAuth("pos");
 }

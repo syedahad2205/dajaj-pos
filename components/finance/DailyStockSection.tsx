@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { firebaseAuthedFetch } from "@/lib/firebaseAuthFetch";
+import { autosaveLabel, useAutosave } from "@/lib/useAutosave";
 import { formatCurrency } from "@/lib/financeFormat";
 import {
   AGGREGATOR_MARKUP_PCT,
@@ -54,6 +55,50 @@ async function readJson(response: Response) {
 const toNum = (v: string): number | null => (v.trim() === "" ? null : Number(v));
 const fmtQty = (n: number | null | undefined) => (n === null || n === undefined ? "—" : String(n));
 
+interface StockPayload {
+  rows: Array<{ itemId: string; opening: number | null; closing: number | null; order: number | null; mismatchReason: string }>;
+  shawarmaSold: ShawarmaCounts;
+}
+
+/** Items shown for a day: active items, plus inactive ones that already have numbers saved. */
+function visibleItems(view: StockView): StockItemConfig[] {
+  const savedIds = new Set(view.stock.map((r) => r.itemId));
+  return view.config.items.filter((i) => i.active || savedIds.has(i.id));
+}
+
+/** Exactly what the PATCH sends — also used to tell whether anything changed since the last save. */
+function buildPayload(items: StockItemConfig[], rows: Record<string, RowDraft>, shawarma: Record<string, string>): StockPayload {
+  return {
+    rows: items.map((i) => ({
+      itemId: i.id,
+      opening: toNum(rows[i.id]?.opening ?? ""),
+      closing: toNum(rows[i.id]?.closing ?? ""),
+      order: toNum(rows[i.id]?.order ?? ""),
+      mismatchReason: rows[i.id]?.reason ?? "",
+    })),
+    shawarmaSold: Object.fromEntries(SHAWARMA_KINDS.map((k) => [k.key, Number(shawarma[k.key]) || 0])) as unknown as ShawarmaCounts,
+  };
+}
+
+function draftsFromView(v: StockView): { rows: Record<string, RowDraft>; shawarma: Record<string, string> } {
+  const byId = new Map(v.stock.map((r) => [r.itemId, r]));
+  const rows: Record<string, RowDraft> = {};
+  for (const item of v.config.items) {
+    const saved = byId.get(item.id);
+    const expected = v.expectedOpening[item.id];
+    // Pre-fill Opening from yesterday's Closing + Order when not saved yet.
+    const opening = saved?.opening ?? (typeof expected === "number" ? expected : null);
+    rows[item.id] = {
+      opening: opening === null ? "" : String(opening),
+      closing: saved?.closing === null || saved?.closing === undefined ? "" : String(saved.closing),
+      order: saved?.order === null || saved?.order === undefined ? "" : String(saved.order),
+      reason: saved?.mismatchReason ?? "",
+    };
+  }
+  const shawarma = Object.fromEntries(SHAWARMA_KINDS.map((k) => [k.key, String(v.shawarmaSold[k.key] ?? 0)]));
+  return { rows, shawarma };
+}
+
 export default function DailyStockSection({
   date,
   locked,
@@ -63,6 +108,7 @@ export default function DailyStockSection({
   swiggySales,
   refreshKey,
   sectionNumber,
+  flushRef,
 }: {
   date: string;
   locked: boolean;
@@ -75,39 +121,62 @@ export default function DailyStockSection({
   /** Bump to reload (e.g. after Read from Image applied stock). */
   refreshKey: number;
   sectionNumber: number;
+  /** Lets the page save pending stock edits before Save Closing / reloading. */
+  flushRef?: MutableRefObject<(() => Promise<void>) | null>;
 }) {
   const [view, setView] = useState<StockView | null>(null);
   const [rows, setRows] = useState<Record<string, RowDraft>>({});
   const [shawarma, setShawarma] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
   const [pricesOpen, setPricesOpen] = useState(false);
+  const dateRef = useRef(date);
+  dateRef.current = date;
+
+  const editable = !!view && !locked && !view.locked;
+  const payload = view ? buildPayload(visibleItems(view), rows, shawarma) : null;
+
+  // Edits stay in the local drafts; the server reply only refreshes the view
+  // (expected openings, prices) and never overwrites what is being typed.
+  const autosave = useAutosave<StockPayload | null>({
+    value: payload,
+    scope: date,
+    enabled: editable,
+    save: async (body, scope) => {
+      if (!body) return;
+      const result = await readJson(
+        await firebaseAuthedFetch(`/api/finance/closing/${scope}/stock`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+      if (scope === dateRef.current) setView(result.view);
+    },
+  });
+
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = autosave.flush;
+    return () => {
+      if (flushRef.current === autosave.flush) flushRef.current = null;
+    };
+  }, [flushRef, autosave.flush]);
 
   const applyView = (v: StockView) => {
+    const drafts = draftsFromView(v);
     setView(v);
-    const byId = new Map(v.stock.map((r) => [r.itemId, r]));
-    const next: Record<string, RowDraft> = {};
-    for (const item of v.config.items) {
-      const saved = byId.get(item.id);
-      const expected = v.expectedOpening[item.id];
-      // Pre-fill Opening from yesterday's Closing + Order when not saved yet.
-      const opening = saved?.opening ?? (typeof expected === "number" ? expected : null);
-      next[item.id] = {
-        opening: opening === null ? "" : String(opening),
-        closing: saved?.closing === null || saved?.closing === undefined ? "" : String(saved.closing),
-        order: saved?.order === null || saved?.order === undefined ? "" : String(saved.order),
-        reason: saved?.mismatchReason ?? "",
-      };
-    }
-    setRows(next);
-    setShawarma(Object.fromEntries(SHAWARMA_KINDS.map((k) => [k.key, String(v.shawarmaSold[k.key] ?? 0)])));
+    setRows(drafts.rows);
+    setShawarma(drafts.shawarma);
+    autosave.reset(buildPayload(visibleItems(v), drafts.rows, drafts.shawarma), v.date ?? date);
   };
 
   const load = async () => {
     setError("");
     try {
-      const payload = await readJson(await firebaseAuthedFetch(`/api/finance/closing/${date}/stock`));
-      applyView(payload.view);
+      // Anything still being typed goes to the server first, so the reload includes it.
+      await autosave.flush().catch(() => {});
+      const result = await readJson(await firebaseAuthedFetch(`/api/finance/closing/${date}/stock`));
+      if (date === dateRef.current) applyView(result.view);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load stock.");
     }
@@ -127,11 +196,10 @@ export default function DailyStockSection({
     );
   }
 
-  // Items to show: active items, plus inactive ones that already have numbers today.
-  const savedIds = new Set(view.stock.map((r) => r.itemId));
-  const items: StockItemConfig[] = view.config.items.filter((i) => i.active || savedIds.has(i.id));
+  const items: StockItemConfig[] = visibleItems(view);
   const firstDay = !view.hasPreviousStock;
-  const disabled = locked || view.locked || saving;
+  // Inputs stay editable while a save is in flight — edits made meanwhile are queued, not lost.
+  const disabled = !editable;
 
   // Live estimate from the drafts, using today's prices (what a save will snapshot).
   const priceOf = (itemId: string) =>
@@ -144,38 +212,10 @@ export default function DailyStockSection({
     order: toNum(rows[i.id]?.order ?? ""),
     unitPrice: priceOf(i.id),
   }));
-  const draftShawarma = Object.fromEntries(SHAWARMA_KINDS.map((k) => [k.key, Number(shawarma[k.key]) || 0])) as unknown as ShawarmaCounts;
+  const draftShawarma = payload?.shawarmaSold ?? (Object.fromEntries(SHAWARMA_KINDS.map((k) => [k.key, 0])) as unknown as ShawarmaCounts);
   const prices = view.locked ? view.shawarmaPrices : view.config.shawarmaPrices;
   const estimate = computeEstimatedSales(draftStock, draftShawarma, prices);
-
-  const save = async () => {
-    if (disabled) return;
-    setSaving(true);
-    setError("");
-    try {
-      const payload = await readJson(
-        await firebaseAuthedFetch(`/api/finance/closing/${date}/stock`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            rows: items.map((i) => ({
-              itemId: i.id,
-              opening: toNum(rows[i.id]?.opening ?? ""),
-              closing: toNum(rows[i.id]?.closing ?? ""),
-              order: toNum(rows[i.id]?.order ?? ""),
-              mismatchReason: rows[i.id]?.reason ?? "",
-            })),
-            shawarmaSold: draftShawarma,
-          }),
-        }),
-      );
-      applyView(payload.view);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save stock.");
-    } finally {
-      setSaving(false);
-    }
-  };
+  const statusText = autosaveLabel(autosave.status, autosave.error);
 
   const setRow = (id: string, patch: Partial<RowDraft>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
   const cell = "w-full min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-orange-400 disabled:bg-slate-50";
@@ -237,7 +277,7 @@ export default function DailyStockSection({
                       value={r.opening}
                       placeholder={firstDay ? "—" : ""}
                       onChange={(e) => setRow(item.id, { opening: e.target.value })}
-                      onBlur={save}
+                     
                       className={`${cell} ${mismatch ? "border-rose-400 bg-rose-50" : ""}`}
                     />
                     {typeof expected === "number" ? (
@@ -245,10 +285,10 @@ export default function DailyStockSection({
                     ) : null}
                   </td>
                   <td className="px-1 py-2">
-                    <input type="number" inputMode="decimal" step="0.25" min="0" disabled={disabled} value={r.closing} onChange={(e) => setRow(item.id, { closing: e.target.value })} onBlur={save} className={cell} />
+                    <input type="number" inputMode="decimal" step="0.25" min="0" disabled={disabled} value={r.closing} onChange={(e) => setRow(item.id, { closing: e.target.value })} className={cell} />
                   </td>
                   <td className="px-1 py-2">
-                    <input type="number" inputMode="decimal" step="0.25" min="0" disabled={disabled} value={r.order} onChange={(e) => setRow(item.id, { order: e.target.value })} onBlur={save} className={cell} />
+                    <input type="number" inputMode="decimal" step="0.25" min="0" disabled={disabled} value={r.order} onChange={(e) => setRow(item.id, { order: e.target.value })} className={cell} />
                   </td>
                   <td className="px-1 py-2 text-right font-semibold text-slate-700">{line ? fmtQty(line.sold) : "—"}</td>
                   <td className="py-2 pl-2 text-right text-slate-700">{line && price !== null ? formatCurrency(line.amount) : "—"}</td>
@@ -279,7 +319,7 @@ export default function DailyStockSection({
                   disabled={disabled}
                   value={rows[i.id]?.reason ?? ""}
                   onChange={(e) => setRow(i.id, { reason: e.target.value })}
-                  onBlur={save}
+                 
                   placeholder="e.g. 1 spoiled, delivery short by 2"
                   maxLength={200}
                   className={`mt-1 ${cell}`}
@@ -304,7 +344,7 @@ export default function DailyStockSection({
               disabled={disabled}
               value={shawarma[k.key] ?? "0"}
               onChange={(e) => setShawarma((s) => ({ ...s, [k.key]: e.target.value }))}
-              onBlur={save}
+             
               className={cell}
             />
           </label>
@@ -359,7 +399,9 @@ export default function DailyStockSection({
         ) : null}
       </div>
 
-      {saving ? <p className="mt-2 text-xs text-slate-400">Saving…</p> : null}
+      {statusText ? (
+        <p className={`mt-2 text-xs ${autosave.status === "error" ? "font-medium text-rose-700" : "text-slate-400"}`}>{statusText}</p>
+      ) : null}
       {error ? <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{error}</p> : null}
 
       {pricesOpen ? (

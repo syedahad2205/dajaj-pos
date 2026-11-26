@@ -13,6 +13,27 @@ import Modal from "@/components/finance/Modal";
 import NativeSelectField from "@/components/ui/NativeSelectField";
 import ReadClosingFromImageModal from "@/components/finance/ReadClosingFromImageModal";
 import DailyStockSection from "@/components/finance/DailyStockSection";
+import { autosaveLabel, useAutosave } from "@/lib/useAutosave";
+
+interface SalesPayload {
+  upiSales: number;
+  zomatoSales: number;
+  swiggySales: number;
+  otherIncome: number;
+  juiceLabRevenue: number;
+  juiceLabCollected: number;
+}
+
+type SalesDraft = Record<keyof SalesPayload, string>;
+
+const salesPayloadFrom = (d: SalesDraft): SalesPayload => ({
+  upiSales: Number(d.upiSales) || 0,
+  zomatoSales: Number(d.zomatoSales) || 0,
+  swiggySales: Number(d.swiggySales) || 0,
+  otherIncome: Number(d.otherIncome) || 0,
+  juiceLabRevenue: Number(d.juiceLabRevenue) || 0,
+  juiceLabCollected: Number(d.juiceLabCollected) || 0,
+});
 
 interface ExpenseEntry {
   id: string;
@@ -90,8 +111,8 @@ function SummaryRow({ label, value, emphasis, muted }: { label: string; value: s
 }
 
 function FinanceClosingContent() {
-  const { authenticated, loading, role } = requireFinanceAccess();
-  const hasFinanceAccess = authenticated && (role === "admin" || role === "financeManager");
+  const { authenticated, loading, role } = requireFinanceAccess({ allowManager: true });
+  const hasFinanceAccess = authenticated && (role === "admin" || role === "financeManager" || role === "manager");
   const canQuery = hasFinanceAccess;
   const today = todayDateKey();
   const searchParams = useSearchParams();
@@ -109,7 +130,7 @@ function FinanceClosingContent() {
 
   // Local, instantly-reactive drafts so the summary card updates as the manager types,
   // without waiting on a round trip for every keystroke.
-  const [salesDraft, setSalesDraft] = useState({
+  const [salesDraft, setSalesDraft] = useState<SalesDraft>({
     upiSales: "0",
     zomatoSales: "0",
     swiggySales: "0",
@@ -143,7 +164,59 @@ function FinanceClosingContent() {
   // that refresh so the guess can be reapplied afterward.
   const pendingClosingCashRef = useRef<string | null>(null);
 
+  // In-app dialogs (native prompt()/confirm() don't work in in-app browsers / webviews).
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState<{ kind: "expense" | "deposit"; id: string; label: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  const dateRef = useRef(date);
+  dateRef.current = date;
+  const stockFlushRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Sales + Juice Lab and manual Opening Cash save on their own a moment after
+  // typing stops, and only when a value actually changed (see lib/useAutosave).
+  const salesAutosave = useAutosave<SalesPayload>({
+    value: salesPayloadFrom(salesDraft),
+    scope: date,
+    enabled: !!closing && !closing.locked,
+    save: async (body, scope) => {
+      const payload = await readJson(
+        await firebaseAuthedFetch(`/api/finance/closing/${scope}/sales`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+      if (scope === dateRef.current) setClosing(payload.closing);
+    },
+  });
+  const openingAutosave = useAutosave<number>({
+    value: Number(openingCashDraft) || 0,
+    scope: date,
+    enabled: !!closing && !closing.locked && closing.openingCashSource === "manual",
+    save: async (openingCash, scope) => {
+      const payload = await readJson(
+        await firebaseAuthedFetch(`/api/finance/closing/${scope}/opening-cash`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ openingCash }),
+        }),
+      );
+      if (scope === dateRef.current) setClosing(payload.closing);
+    },
+  });
+
+  /** Push every pending edit (sales, opening cash, stock) to the server; throws if any failed. */
+  const flushAll = async () => {
+    await salesAutosave.flush();
+    await openingAutosave.flush();
+    if (stockFlushRef.current) await stockFlushRef.current();
+  };
+
   const load = async () => {
+    // Save anything still being typed before (re)loading, so it isn't lost or shown stale.
+    await Promise.allSettled([salesAutosave.flush(), openingAutosave.flush(), stockFlushRef.current?.() ?? Promise.resolve()]);
     setFetching(true);
     setError("");
     try {
@@ -161,14 +234,18 @@ function FinanceClosingContent() {
       setClosing(c);
       setCategories(categoriesPayload.categories);
       setSubcategories(subcategoriesPayload.subcategories ?? []);
-      setSalesDraft({
+      const loadedSales: SalesDraft = {
         upiSales: String(c.upiSales),
         zomatoSales: String(c.zomatoSales),
         swiggySales: String(c.swiggySales),
         otherIncome: String(c.otherIncome),
         juiceLabRevenue: String(c.juiceLabRevenue ?? 0),
         juiceLabCollected: String(c.juiceLabCollected ?? 0),
-      });
+      };
+      // Loaded values are the saved baseline — no autosave fires for them.
+      salesAutosave.reset(salesPayloadFrom(loadedSales), c.date);
+      openingAutosave.reset(Number(c.openingCash) || 0, c.date);
+      setSalesDraft(loadedSales);
       setClosingCashDraft(c.closingCash !== null ? String(c.closingCash) : "");
       setOpeningCashDraft(String(c.openingCash));
     } catch (err) {
@@ -241,43 +318,6 @@ function FinanceClosingContent() {
     previewClosingCash !== null ? roundCurrency(previewClosingCash - previewOpeningCash + cashExpenseTotal + depositTotal) : null;
   const totalRevenue = cashRevenue !== null ? roundCurrency(cashRevenue + upiNetSales + previewSales.zomato + previewSales.swiggy + previewSales.other) : null;
 
-  const handleSaveSales = async () => {
-    if (!closing || closing.locked) return;
-    try {
-      const response = await firebaseAuthedFetch(`/api/finance/closing/${date}/sales`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          upiSales: Number(salesDraft.upiSales) || 0,
-          zomatoSales: Number(salesDraft.zomatoSales) || 0,
-          swiggySales: Number(salesDraft.swiggySales) || 0,
-          otherIncome: Number(salesDraft.otherIncome) || 0,
-          juiceLabRevenue: Number(salesDraft.juiceLabRevenue) || 0,
-          juiceLabCollected: Number(salesDraft.juiceLabCollected) || 0,
-        }),
-      });
-      const payload = await readJson(response);
-      setClosing(payload.closing);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save sales.");
-    }
-  };
-
-  const handleSaveOpeningCash = async () => {
-    if (!closing || closing.locked || closing.openingCashSource !== "manual") return;
-    try {
-      const response = await firebaseAuthedFetch(`/api/finance/closing/${date}/opening-cash`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ openingCash: Number(openingCashDraft) || 0 }),
-      });
-      const payload = await readJson(response);
-      setClosing(payload.closing);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save opening cash.");
-    }
-  };
-
   const openExpenseModal = () => {
     setExpenseRows([{ key: `row-${Date.now()}`, categoryId: "", subcategoryId: "", amount: "", remarks: "" }]);
     setExpenseError("");
@@ -340,14 +380,21 @@ function FinanceClosingContent() {
     }
   };
 
-  const handleRemoveExpense = async (entryId: string) => {
-    if (!window.confirm("Remove this expense line?")) return;
+  const handleConfirmRemove = async () => {
+    if (!confirmRemove) return;
+    const { kind, id } = confirmRemove;
+    setRemoving(true);
     try {
-      const response = await firebaseAuthedFetch(`/api/finance/closing/${date}/expenses/${entryId}`, { method: "DELETE" });
+      const path = kind === "expense" ? "expenses" : "deposits";
+      const response = await firebaseAuthedFetch(`/api/finance/closing/${date}/${path}/${id}`, { method: "DELETE" });
       const payload = await readJson(response);
       setClosing(payload.closing);
+      setConfirmRemove(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove expense.");
+      setConfirmRemove(null);
+      setError(err instanceof Error ? err.message : `Failed to remove ${kind}.`);
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -376,16 +423,6 @@ function FinanceClosingContent() {
     }
   };
 
-  const handleRemoveDeposit = async (entryId: string) => {
-    if (!window.confirm("Remove this deposit?")) return;
-    try {
-      const response = await firebaseAuthedFetch(`/api/finance/closing/${date}/deposits/${entryId}`, { method: "DELETE" });
-      const payload = await readJson(response);
-      setClosing(payload.closing);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove deposit.");
-    }
-  };
 
   const handleSaveDailyClosing = async () => {
     setError("");
@@ -395,8 +432,8 @@ function FinanceClosingContent() {
     }
     setSaving(true);
     try {
-      // Make sure the latest sales figures are persisted before locking.
-      await handleSaveSales();
+      // Every pending edit (sales, opening cash, stock) must be on the server before locking.
+      await flushAll();
       const response = await firebaseAuthedFetch(`/api/finance/closing/${date}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -416,9 +453,15 @@ function FinanceClosingContent() {
     }
   };
 
+  const openReopen = () => {
+    setReopenReason("");
+    setReopenOpen(true);
+  };
+
   const handleReopen = async () => {
-    const reason = window.prompt("Reason for reopening this day?");
-    if (!reason?.trim()) return;
+    const reason = reopenReason.trim();
+    if (!reason) return;
+    setReopenOpen(false);
     setSaving(true);
     setError("");
     try {
@@ -439,6 +482,8 @@ function FinanceClosingContent() {
   };
 
   const locked = closing?.locked ?? false;
+  const pageSaveStatus =
+    autosaveLabel(salesAutosave.status, salesAutosave.error) || autosaveLabel(openingAutosave.status, openingAutosave.error);
   const numericInputClass =
     "w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 disabled:bg-slate-50";
 
@@ -448,8 +493,8 @@ function FinanceClosingContent() {
       <header className="flex-shrink-0 border-b border-orange-100 bg-white px-3 py-2.5 sm:px-6 sm:py-4">
         <div className="mx-auto flex max-w-2xl items-center gap-2 sm:gap-3">
           <Link
-            href="/admin/finance"
-            aria-label="Back to Finance"
+            href={role === "manager" ? "/pos" : "/admin/finance"}
+            aria-label={role === "manager" ? "Back to POS" : "Back to Finance"}
             className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 active:bg-slate-200 sm:h-10 sm:w-10"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -495,7 +540,7 @@ function FinanceClosingContent() {
             <button
               type="button"
               disabled={saving}
-              onClick={handleReopen}
+              onClick={openReopen}
               className="flex-shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-slate-500 underline hover:bg-emerald-100 hover:text-slate-800"
             >
               Reopen
@@ -561,7 +606,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={openingCashDraft}
                       onChange={(e) => setOpeningCashDraft(e.target.value)}
-                      onBlur={handleSaveOpeningCash}
                       className="w-full max-w-xs rounded-2xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 disabled:bg-slate-50"
                     />
                     {Number(openingCashDraft) < 0 ? (
@@ -616,7 +660,7 @@ function FinanceClosingContent() {
                           {!locked ? (
                             <button
                               type="button"
-                              onClick={() => handleRemoveExpense(e.id)}
+                              onClick={() => setConfirmRemove({ kind: "expense", id: e.id, label: `${e.categoryName} · ${formatCurrency(e.amount)}` })}
                               className="rounded-full p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                               aria-label="Remove"
                             >
@@ -667,7 +711,7 @@ function FinanceClosingContent() {
                           {!locked ? (
                             <button
                               type="button"
-                              onClick={() => handleRemoveDeposit(d.id)}
+                              onClick={() => setConfirmRemove({ kind: "deposit", id: d.id, label: `${d.typeLabel} · ${formatCurrency(d.amount)}` })}
                               className="rounded-full p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                               aria-label="Remove"
                             >
@@ -698,7 +742,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={salesDraft.upiSales}
                       onChange={(e) => setSalesDraft((s) => ({ ...s, upiSales: e.target.value }))}
-                      onBlur={handleSaveSales}
                       className={numericInputClass}
                     />
                   </div>
@@ -710,7 +753,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={salesDraft.zomatoSales}
                       onChange={(e) => setSalesDraft((s) => ({ ...s, zomatoSales: e.target.value }))}
-                      onBlur={handleSaveSales}
                       className={numericInputClass}
                     />
                   </div>
@@ -722,7 +764,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={salesDraft.swiggySales}
                       onChange={(e) => setSalesDraft((s) => ({ ...s, swiggySales: e.target.value }))}
-                      onBlur={handleSaveSales}
                       className={numericInputClass}
                     />
                   </div>
@@ -734,7 +775,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={salesDraft.otherIncome}
                       onChange={(e) => setSalesDraft((s) => ({ ...s, otherIncome: e.target.value }))}
-                      onBlur={handleSaveSales}
                       className={numericInputClass}
                     />
                   </div>
@@ -755,7 +795,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={salesDraft.juiceLabRevenue}
                       onChange={(e) => setSalesDraft((s) => ({ ...s, juiceLabRevenue: e.target.value }))}
-                      onBlur={handleSaveSales}
                       className={numericInputClass}
                     />
                   </div>
@@ -767,7 +806,6 @@ function FinanceClosingContent() {
                       disabled={locked}
                       value={salesDraft.juiceLabCollected}
                       onChange={(e) => setSalesDraft((s) => ({ ...s, juiceLabCollected: e.target.value }))}
-                      onBlur={handleSaveSales}
                       className={numericInputClass}
                     />
                   </div>
@@ -802,6 +840,7 @@ function FinanceClosingContent() {
                 swiggySales={previewSales.swiggy}
                 refreshKey={stockRefreshKey}
                 sectionNumber={6}
+                flushRef={stockFlushRef}
               />
 
               {/* Closing Cash */}
@@ -871,7 +910,7 @@ function FinanceClosingContent() {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={handleReopen}
+                  onClick={openReopen}
                   className="flex-shrink-0 rounded-2xl border border-emerald-600 px-4 py-2 text-sm font-bold text-emerald-700 transition active:scale-[0.98] hover:bg-emerald-100 disabled:opacity-50"
                 >
                   Reopen
@@ -882,6 +921,11 @@ function FinanceClosingContent() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total Revenue</p>
                   <p className="truncate text-base font-black text-slate-900 sm:text-lg">{totalRevenue !== null ? formatCurrency(totalRevenue) : "—"}</p>
+                  {pageSaveStatus ? (
+                    <p className={`truncate text-[11px] ${salesAutosave.status === "error" || openingAutosave.status === "error" ? "font-medium text-rose-600" : "text-slate-400"}`}>
+                      {pageSaveStatus}
+                    </p>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -895,6 +939,63 @@ function FinanceClosingContent() {
             )}
           </div>
         </footer>
+      ) : null}
+
+      {reopenOpen ? (
+        <Modal title="Reopen this day?" subtitle={`${formatDateDisplay(date)} will be unlocked for editing. The reason is saved in the audit log.`} onClose={() => setReopenOpen(false)}>
+          <div className="space-y-4">
+            <label className="block">
+              <span className="mb-1 block text-sm font-semibold text-slate-700">Reason for reopening</span>
+              <input
+                autoFocus
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && reopenReason.trim()) void handleReopen();
+                }}
+                maxLength={200}
+                placeholder="e.g. Missed salary entries"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+              />
+            </label>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setReopenOpen(false)} className="rounded-2xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!reopenReason.trim()}
+                onClick={() => void handleReopen()}
+                className="rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                Reopen
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {confirmRemove ? (
+        <Modal title={confirmRemove.kind === "expense" ? "Remove this expense?" : "Remove this deposit?"} subtitle={confirmRemove.label} onClose={() => !removing && setConfirmRemove(null)}>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={removing}
+              onClick={() => setConfirmRemove(null)}
+              className="rounded-2xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={removing}
+              onClick={() => void handleConfirmRemove()}
+              className="rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              {removing ? "Removing…" : "Remove"}
+            </button>
+          </div>
+        </Modal>
       ) : null}
 
       {expenseModalOpen ? (

@@ -65,7 +65,7 @@ service cloud.firestore {
     }
 
     function isAdminOrPosStaff() {
-      return isAdmin() || isActivePosStaff();
+      return isAdmin() || isActivePosStaff() || isManager();
     }
 
     function isAdminOrInventoryManager() {
@@ -87,10 +87,26 @@ service cloud.firestore {
     // dot-notation on a map key that doesn't exist THROWS in Firestore Rules
     // (an evaluation error, which denies the request), it does not
     // gracefully return null like plain data access elsewhere in this file.
+    //
+    // A store Manager (isManager() below) gets the same Finance collection
+    // access as a Finance Manager — Daily Closing and Transactions read/write
+    // these same collections. Which Finance PAGES each role sees is decided by
+    // the web app's page guards (Manager: Daily Closing + Transactions only).
     function isFinanceManager() {
-      return isSignedIn()
+      return isManager() || (isSignedIn()
         && exists(/databases/$(database)/documents/finance_managers/$(request.auth.uid))
-        && get(/databases/$(database)/documents/finance_managers/$(request.auth.uid)).data.get('active', true) != false;
+        && get(/databases/$(database)/documents/finance_managers/$(request.auth.uid)).data.get('active', true) != false);
+    }
+
+    // STORE MANAGER — Firebase Auth (email), same login as Admin (/admin/login,
+    // or /pos/login). isManager() checks /managers/{uid}; absence of `active`
+    // means active. Full Daily Closing + Transactions (via isFinanceManager()
+    // above) and full POS + Bills (via isAdminOrPosStaff()). Not staff
+    // approvals, menu, inventory or any other Admin area.
+    function isManager() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/managers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/managers/$(request.auth.uid)).data.get('active', true) != false;
     }
 
     function isAdminOrFinanceManager() {
@@ -114,6 +130,14 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ── Store Manager Profiles ────────────────────────────────────────────────
+    // Same pattern: a Manager can read their own doc (login check), only an
+    // Admin can grant, disable or remove the role.
+    match /managers/{managerId} {
+      allow read:  if isAdminSelf(managerId) || isAdmin();
+      allow write: if isAdmin();
+    }
+
     // ── POS Staff ─────────────────────────────────────────────────────────────
     // Doc ID = lowercase email. Anyone signed in may create their OWN request
     // (status will be 'pending'). Only admins may approve/reject and manage inventory permissions.
@@ -123,14 +147,22 @@ service cloud.firestore {
       // Also needed for the pre-auth first-login check.
       allow read: if true;
 
-      // Unauthenticated create for pending request submissions (no auth account yet)
+      // Unauthenticated create for pending request submissions (no auth account yet).
+      // Only the request fields — a requester can't pre-grant themselves
+      // inventory rights or anything else an admin would normally set.
       allow create: if request.resource.data.status == 'pending'
-                    && request.resource.data.email == email;
+                    && request.resource.data.email == email
+                    && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'createdAt']);
 
-      // Signed-in POS user may update their own doc (e.g. to store uid on first login)
+      // Signed-in POS user may store THEIR OWN uid on first login — nothing
+      // else. Before this, they could also change `status` (self-approve a
+      // pending/rejected request) or `canManageInventory`; only an Admin may
+      // change those (rule below).
       allow update: if isSignedIn()
                     && request.auth.token.email != null
-                    && request.auth.token.email.lower() == email;
+                    && request.auth.token.email.lower() == email
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'updatedAt'])
+                    && request.resource.data.uid == request.auth.uid;
 
       // Admin has full access including inventory permission management
       allow write: if isAdmin();

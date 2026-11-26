@@ -35,9 +35,22 @@ const tabs = [
 
 const FINANCE_MANAGER_HIDDEN_TABS = new Set(["/admin/finance/owner-withdrawals", "/admin/finance/settings", "/admin/finance/ai-chat", "/admin/zomato", "/admin/swiggy"]);
 
+// Store Manager: only these Finance pages, plus the POS and Past Bills.
+const MANAGER_TABS = [
+  { href: "/admin/finance/closing", label: "⭐ Daily Closing" },
+  { href: "/admin/finance/transactions", label: "Transactions" },
+  { href: "/pos", label: "POS" },
+  { href: "/bills", label: "Past Bills" },
+];
+
 export default function FinanceNav({ role }: { role?: UserRole | null } = {}) {
   const pathname = usePathname();
-  const visibleTabs = role === "financeManager" ? tabs.filter((tab) => !FINANCE_MANAGER_HIDDEN_TABS.has(tab.href)) : tabs;
+  const visibleTabs =
+    role === "manager"
+      ? MANAGER_TABS
+      : role === "financeManager"
+        ? tabs.filter((tab) => !FINANCE_MANAGER_HIDDEN_TABS.has(tab.href))
+        : tabs;
 
   return (
     <nav className="flex flex-wrap gap-1.5 sm:gap-2">

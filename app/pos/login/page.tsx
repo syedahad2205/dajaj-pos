@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { createPosStaffRequest, getPosStaffProfile, getPosStaffProfileByEmail, setPosStaffUid } from '@/lib/firestore';
+import { getAdminProfile } from '@/services/adminService';
+import { isActiveManager } from '@/services/managerService';
 
 type Tab = 'login' | 'register';
 
@@ -25,6 +27,11 @@ export default function PosLoginPage() {
       // Try to sign in with existing Firebase Auth account
       try {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        // Admins and store Managers can use the POS without a pos_staff record.
+        if ((await getAdminProfile(cred.user.uid)) || (await isActiveManager(cred.user.uid))) {
+          router.push('/pos');
+          return;
+        }
         // Email-keyed lookup (new format) with fallback to UID-keyed (old format)
         const profile = await getPosStaffProfileByEmail(cred.user.email!)
                         ?? await getPosStaffProfile(cred.user.uid);

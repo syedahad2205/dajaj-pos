@@ -6,7 +6,7 @@ import { signOut } from 'firebase/auth';
 import { clearAdminBypassSession } from '@/lib/devAuth';
 import { auth } from '@/lib/firebase';
 import { getBillsByDate, updateBillByNumber, type Bill } from '@/lib/firestore';
-import { requireAdmin } from '@/lib/roleGuard';
+import { requirePosStaff } from '@/lib/roleGuard';
 import NativeDateField from '@/components/ui/NativeDateField';
 
 type PaymentMode = 'Cash' | 'Card' | 'UPI';
@@ -39,8 +39,15 @@ function formatTime(ts: unknown): string {
 type EditState = { billNo: string; customerName: string; paymentMode: string };
 
 export default function BillsHistoryPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  // Past Bills (view, edit, day report) is Admin + store Manager only.
+  // POS staff resolve through the same guard but are sent back to the POS.
+  const { authenticated, loading, role } = requirePosStaff();
+  const canManageBills = authenticated && (role === 'admin' || role === 'manager');
   const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && authenticated && !canManageBills) router.replace('/pos');
+  }, [loading, authenticated, canManageBills, router]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [loadingBills, setLoadingBills] = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -48,9 +55,9 @@ export default function BillsHistoryPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (authenticated) void loadBills();
+    if (canManageBills) void loadBills();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, authenticated]);
+  }, [selectedDate, canManageBills]);
 
   const loadBills = async () => {
     setLoadingBills(true);
@@ -101,7 +108,7 @@ export default function BillsHistoryPage() {
       </div>
     );
   }
-  if (!authenticated || role !== 'admin') return null;
+  if (!canManageBills) return null;
 
   return (
     <div className="min-h-dvh bg-neutral-100">

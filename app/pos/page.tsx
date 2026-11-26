@@ -120,7 +120,7 @@ export default function POSPage() {
 
   // ── Menu load ────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'pos')) return;
+    if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
     let cancelled = false;
     getMenuNodes().then((nodes) => {
       if (cancelled) return;
@@ -136,14 +136,14 @@ export default function POSPage() {
 
   // ── Subscribe to open orders ─────────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'pos')) return;
+    if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
     const unsub = subscribeToPosOpenOrders(setOpenOrders);
     return unsub;
   }, [authenticated, role]);
 
   // ── Subscribe to today's bills ───────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'pos')) return;
+    if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
     const unsub = subscribeToTodaysBills(setTodayBills);
     return unsub;
   }, [authenticated, role]);
@@ -409,7 +409,7 @@ export default function POSPage() {
       </div>
     );
   }
-  if (!authenticated || (role !== 'admin' && role !== 'pos')) return null;
+  if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return null;
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (
@@ -431,6 +431,14 @@ export default function POSPage() {
           </span>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {role === 'admin' || role === 'manager' ? (
+            <button
+              onClick={() => router.push('/admin/finance/closing')}
+              className="hidden sm:block px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-sm font-medium rounded-lg transition-colors"
+            >
+              Daily Closing
+            </button>
+          ) : null}
           <button
             onClick={() => router.push('/bills')}
             className="hidden sm:block px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-sm font-medium rounded-lg transition-colors"
