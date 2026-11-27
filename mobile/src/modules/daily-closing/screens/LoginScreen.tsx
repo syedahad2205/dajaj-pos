@@ -106,7 +106,7 @@ export function LoginScreen({ route }: Props) {
         <View style={styles.card}>
           <Text style={styles.financeLabel}>Staff</Text>
           <Text style={styles.pageTitle}>Sign In</Text>
-          <Text style={styles.pageDesc}>Use your DAJAJ staff account (POS, manager or admin).</Text>
+          <Text style={styles.pageDesc}>Use the Manager or Admin account your owner gave you.</Text>
 
           {sessionExpiredMessage && (
             <View style={styles.warningBanner}>

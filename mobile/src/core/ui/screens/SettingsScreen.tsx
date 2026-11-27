@@ -75,7 +75,7 @@ export function SettingsScreen() {
   async function handleExportLogs() {
     try {
       const text = exportLogs();
-      await Share.share({ message: text, title: 'DAJAJ Finance Log' });
+      await Share.share({ message: text, title: 'Dajaj Team Log' });
     } catch {
       Alert.alert('Export Failed', 'Could not open share sheet.');
     }
@@ -98,7 +98,7 @@ export function SettingsScreen() {
 
       {/* Page header */}
       <View style={styles.headerCard}>
-        <Text style={styles.financeLabel}>Finance</Text>
+        <Text style={styles.financeLabel}>Dajaj Team</Text>
         <Text style={styles.pageTitle}>Settings</Text>
       </View>
 
@@ -153,7 +153,7 @@ export function SettingsScreen() {
         <Row label="Build" value={BUILD_NUMBER} />
         <Row label="Environment" value={ENVIRONMENT} />
         <Row label="Firebase Project" value={FIREBASE_PROJECT} />
-        <Row label="API Version" value={`v${API_VERSION}`} />
+        <Row label="API Version" value={API_VERSION} />
         <Row label="Last Sync" value={getLastSuccessfulSync() ?? 'Never'} />
         <Row label="Queue Size" value={String(queue.length)} testID="queue-size" />
         <Row label="Pending" value={String(pending.length)} testID="pending-ops" />
@@ -191,7 +191,7 @@ export function SettingsScreen() {
         <Text style={styles.logoutText}>Sign Out</Text>
       </TouchableOpacity>
 
-      <Text style={styles.footer}>DAJAJ Finance · v{APP_VERSION}</Text>
+      <Text style={styles.footer}>Dajaj Team · v{APP_VERSION} ({BUILD_NUMBER})</Text>
     </ScrollView>
   );
 }

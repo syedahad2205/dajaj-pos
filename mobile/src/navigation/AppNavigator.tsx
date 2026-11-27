@@ -20,11 +20,11 @@ import { AdminModuleScreen } from '@/modules/admin/screens/AdminModuleScreen';
 const TAB_ICONS = {
   POS: {
     ios: 'cart.fill',
-    android: require('@/assets/icons/home.png'),
+    android: require('@/assets/icons/cart.png'),
   },
   Bills: {
     ios: 'doc.text.fill',
-    android: require('@/assets/icons/history.png'),
+    android: require('@/assets/icons/bills.png'),
   },
   Home: {
     ios: 'house.fill',
@@ -36,7 +36,7 @@ const TAB_ICONS = {
   },
   Admin: {
     ios: 'square.grid.2x2.fill',
-    android: require('@/assets/icons/settings.png'),
+    android: require('@/assets/icons/grid.png'),
   },
   Settings: {
     ios: 'gearshape',

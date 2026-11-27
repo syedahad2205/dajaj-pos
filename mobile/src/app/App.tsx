@@ -8,7 +8,8 @@
  * AppNavigator iterates REGISTERED_MODULES for tabs, not hard-coded screens (Task 30.2).
  */
 import React from 'react';
-import { View } from 'react-native';
+import { StatusBar, View } from 'react-native';
+import { colors } from '@/core/ui/theme/colors';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '@/core/logging/ErrorBoundary';
 import { installGlobalErrorHandlers } from '@/core/logging/errorLogStore';
@@ -31,6 +32,9 @@ export default function App() {
         <QueryProvider>
           {/* GlobalLoadingOverlay must be inside QueryProvider to access query/mutation state */}
           <View style={{ flex: 1 }}>
+            {/* One app-wide status bar: dark icons on the cream page background (Android
+                otherwise shows light icons until a screen sets its own). */}
+            <StatusBar barStyle="dark-content" backgroundColor={colors.pageBg} />
             <AuthProvider>
               <ConnectivityProvider>
                 <RootNavigator />
