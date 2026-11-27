@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, AppState, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTabBarInset } from '@/core/ui/hooks/useTabBarInset';
 import { useQuery } from '@tanstack/react-query';
 import { colors, radius } from '@/core/ui/theme/colors';
 import { useConnectivityStore } from '@/core/connectivity/useConnectivityStore';
@@ -23,6 +24,7 @@ import type { MenuTreeNode, PosModifier } from '@/modules/pos/types';
 type PhoneTab = 'orders' | 'menu' | 'cart';
 
 export function PosScreen() {
+  const tabInset = useTabBarInset();
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
   const isOnline = useConnectivityStore((s) => s.isOnline);
@@ -110,11 +112,11 @@ export function PosScreen() {
           <Pressable onPress={() => { selectOrder(o.id); setTab('cart'); }} style={[styles.orderCard, o.id === activeOrderId && styles.orderCardOn]}>
             <View style={styles.rowBetween}>
               <Text style={styles.orderLabel} numberOfLines={1}>{o.label}</Text>
-              <Pressable hitSlop={10} onPress={() => Alert.alert('Discard order?', o.label, [{ text: 'Keep', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: () => discardOrder(o.id) }])}>
+              <Pressable hitSlop={18} style={styles.discardBtn} onPress={() => Alert.alert('Discard order?', o.label, [{ text: 'Keep', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: () => discardOrder(o.id) }])}>
                 <Text style={styles.discard}>✕</Text>
               </Pressable>
             </View>
-            <Text style={styles.muted}>{o.items.length} item{o.items.length === 1 ? '' : 's'} · ₹{cartTotal(o.items).toFixed(0)}{o.reopenedFrom ? ` · reopened ${o.reopenedFrom}` : ''}</Text>
+            <Text style={styles.muted}>{o.items.reduce((n, i) => n + i.qty, 0)} item{o.items.reduce((n, i) => n + i.qty, 0) === 1 ? '' : 's'} · ₹{cartTotal(o.items).toFixed(0)}{o.reopenedFrom ? ` · reopened ${o.reopenedFrom}` : ''}</Text>
           </Pressable>
         )}
       />
@@ -127,42 +129,72 @@ export function PosScreen() {
       ? collectVariants(activeCategory).map((variant) => ({ category: activeCategory, variant }))
       : [];
 
+  const columns = isTablet ? 3 : 2;
+  const cartCount = activeOrder?.items.reduce((n, i) => n + i.qty, 0) ?? 0;
+
   const menuPanel = (
     <View style={[styles.panel, styles.menuCol]}>
-      <TextInput style={styles.search} value={search} onChangeText={setSearch} placeholder="Search items…" placeholderTextColor={colors.slate400} />
-      {!search.trim() ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
-          {categories.map((c) => (
-            <Pressable key={c.id} onPress={() => setCategoryId(c.id)} style={[styles.chip, activeCategory?.id === c.id && styles.chipOn]}>
-              <Text style={[styles.chipText, activeCategory?.id === c.id && styles.chipTextOn]}>{c.name}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : null}
+      <TextInput style={styles.search} value={search} onChangeText={setSearch} placeholder="Search items…" placeholderTextColor={colors.slate400} clearButtonMode="while-editing" />
       {menu.length === 0 ? (
-        <Text style={styles.muted}>{menuQuery.isLoading ? 'Loading menu…' : isOnline ? (menuQuery.error instanceof Error ? menuQuery.error.message : 'No menu.') : 'Menu not downloaded yet — connect once to load it.'}</Text>
+        <Text style={styles.muted}>
+          {menuQuery.isLoading || menuQuery.isFetching ? 'Loading menu…' : isOnline ? (menuQuery.error instanceof Error ? menuQuery.error.message : 'No menu.') : 'Menu not downloaded yet — connect once to load it.'}
+          {isOnline && !menuQuery.isFetching ? <Text style={styles.retry} onPress={() => void menuQuery.refetch()}>  Retry</Text> : null}
+        </Text>
       ) : null}
-      <FlatList
-        data={shownItems}
-        keyExtractor={(x) => `${x.category.id}:${x.variant.id}`}
-        numColumns={isTablet ? 2 : 1}
-        key={isTablet ? 'grid' : 'list'}
-        columnWrapperStyle={isTablet ? { gap: 8 } : undefined}
-        contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
-        renderItem={({ item: { category, variant } }) => {
-          const unavailable = !variant.isAvailable || !category.isAvailable;
-          const qtyInCart = activeOrder?.items.filter((i) => i.variantId === variant.id).reduce((s, i) => s + i.qty, 0) ?? 0;
-          return (
-            <Pressable disabled={unavailable} onPress={() => tapItem(variant, category)} style={[styles.item, isTablet && styles.itemTablet, unavailable && styles.itemOff]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.itemName} numberOfLines={2}>{variant.name}</Text>
-                <Text style={styles.muted}>{search.trim() ? `${category.name} · ` : ''}₹{variant.price}{unavailable ? ' · unavailable' : instantAddModifiers(variant) === null ? ' · choose options' : ''}</Text>
-              </View>
-              {qtyInCart > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{qtyInCart}</Text></View> : <Text style={styles.plus}>+</Text>}
-            </Pressable>
-          );
-        }}
-      />
+      <View style={styles.menuBody}>
+        {/* Category rail: every category visible at once, one tap to switch. */}
+        {!search.trim() ? (
+          <ScrollView style={[styles.rail, isTablet && styles.railTablet]} contentContainerStyle={{ gap: 6, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+            {categories.map((c) => {
+              const on = activeCategory?.id === c.id;
+              return (
+                <Pressable key={c.id} onPress={() => setCategoryId(c.id)} style={[styles.railItem, on && styles.railItemOn]}>
+                  <Text style={[styles.railText, on && styles.railTextOn]} numberOfLines={2}>{c.name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        <FlatList
+          style={{ flex: 1 }}
+          data={padRow(shownItems, columns)}
+          keyExtractor={(x, i) => (x ? `${x.category.id}:${x.variant.id}` : `pad-${i}`)}
+          numColumns={columns}
+          key={`grid-${columns}`}
+          columnWrapperStyle={{ gap: 8 }}
+          contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={search.trim() ? <Text style={styles.muted}>No items match “{search.trim()}”.</Text> : null}
+          renderItem={({ item }) => {
+            if (!item) return <View style={styles.tileSpacer} />;
+            const { category, variant } = item;
+            const unavailable = !variant.isAvailable || !category.isAvailable;
+            const needsChoice = instantAddModifiers(variant) === null;
+            const qtyInCart = activeOrder?.items.filter((i) => i.variantId === variant.id).reduce((n, i) => n + i.qty, 0) ?? 0;
+            return (
+              <Pressable
+                disabled={unavailable}
+                onPress={() => tapItem(variant, category)}
+                style={({ pressed }) => [styles.tile, qtyInCart > 0 && styles.tileOn, pressed && styles.tilePressed, unavailable && styles.itemOff]}
+              >
+                {qtyInCart > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{qtyInCart}</Text></View> : null}
+                <Text style={styles.tileName} numberOfLines={3}>{variant.name}</Text>
+                {search.trim() ? <Text style={styles.mutedSmall} numberOfLines={1}>{category.name}</Text> : null}
+                <View style={styles.tileFoot}>
+                  <Text style={styles.tilePrice}>₹{variant.price}</Text>
+                  <Text style={styles.tileHint}>{unavailable ? 'Sold out' : needsChoice ? 'Options ›' : '+'}</Text>
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+      </View>
+      {!isTablet && activeOrder && cartCount > 0 ? (
+        <Pressable style={styles.cartBar} onPress={() => setTab('cart')}>
+          <Text style={styles.cartBarText} numberOfLines={1}>{activeOrder.label} · {cartCount} item{cartCount === 1 ? '' : 's'}</Text>
+          <Text style={styles.cartBarTotal}>₹{cartTotal(activeOrder.items).toFixed(0)}  View cart ›</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -202,7 +234,7 @@ export function PosScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.screen, { paddingBottom: tabInset }]} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <Text style={styles.title}>DAJAJ POS</Text>
         <View style={styles.headerRight}>
@@ -261,6 +293,12 @@ export function PosScreen() {
   );
 }
 
+/** Fill the last grid row with blanks so tiles keep equal widths. */
+function padRow<T>(items: T[], columns: number): (T | null)[] {
+  const extra = (columns - (items.length % columns)) % columns;
+  return [...items, ...Array<null>(extra).fill(null)];
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.pageBg },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10 },
@@ -277,28 +315,39 @@ const styles = StyleSheet.create({
   panel: { flex: 1, gap: 8 },
   ordersCol: { flex: 0, width: 220 },
   menuCol: { flex: 1 },
+  retry: { color: colors.orange600, fontWeight: '800' },
   cartCol: { flex: 0, width: 320, backgroundColor: colors.white, borderRadius: radius.card, padding: 12, borderWidth: 1, borderColor: colors.slate200 },
   newOrder: { backgroundColor: colors.emerald700, borderRadius: radius.sm, paddingVertical: 14, alignItems: 'center' },
   newOrderText: { color: colors.white, fontWeight: '800', fontSize: 15 },
   orderCard: { backgroundColor: colors.white, borderRadius: radius.sm, padding: 12, borderWidth: 2, borderColor: colors.slate200, gap: 2 },
   orderCardOn: { borderColor: colors.orange600, backgroundColor: colors.orange50 },
   orderLabel: { fontSize: 15, fontWeight: '800', color: colors.slate900, flex: 1 },
-  discard: { color: colors.slate400, fontSize: 16, paddingLeft: 8 },
+  discard: { color: colors.slate400, fontSize: 18 },
+  discardBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   muted: { color: colors.slate500, fontSize: 13 },
   mutedSmall: { color: colors.slate400, fontSize: 11 },
   search: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate200, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.slate900 },
-  chips: { flexGrow: 0 },
-  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate200 },
-  chipOn: { backgroundColor: colors.slate900, borderColor: colors.slate900 },
-  chipText: { fontSize: 14, fontWeight: '700', color: colors.slate600 },
-  chipTextOn: { color: colors.white },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: radius.sm, padding: 14, borderWidth: 1, borderColor: colors.slate200, minHeight: 64 },
-  itemTablet: { flex: 1 },
+  menuBody: { flex: 1, flexDirection: 'row', gap: 8 },
+  rail: { flexGrow: 0, width: 92 },
+  railTablet: { width: 140 },
+  railItem: { paddingHorizontal: 8, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate200, minHeight: 44, justifyContent: 'center' },
+  railItemOn: { backgroundColor: colors.slate900, borderColor: colors.slate900 },
+  railText: { fontSize: 12, fontWeight: '700', color: colors.slate600 },
+  railTextOn: { color: colors.white },
+  tileSpacer: { flex: 1, padding: 10, borderWidth: 2, borderColor: 'transparent' },
+  tile: { flex: 1, minHeight: 96, backgroundColor: colors.white, borderRadius: radius.sm, padding: 10, borderWidth: 2, borderColor: colors.slate200, justifyContent: 'space-between', gap: 6 },
+  tileOn: { borderColor: colors.orange600, backgroundColor: colors.orange50 },
+  tilePressed: { transform: [{ scale: 0.97 }], opacity: 0.85 },
+  tileName: { fontSize: 15, fontWeight: '800', color: colors.slate900, paddingRight: 22 },
+  tileFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  tilePrice: { fontSize: 15, fontWeight: '900', color: colors.slate900 },
+  tileHint: { fontSize: 12, fontWeight: '800', color: colors.orange600 },
   itemOff: { opacity: 0.45 },
-  itemName: { fontSize: 15, fontWeight: '700', color: colors.slate900 },
-  plus: { fontSize: 26, fontWeight: '800', color: colors.orange600, paddingHorizontal: 6 },
-  badge: { minWidth: 30, height: 30, borderRadius: 15, backgroundColor: colors.orange600, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badge: { position: 'absolute', top: 6, right: 6, minWidth: 24, height: 24, borderRadius: 12, backgroundColor: colors.orange600, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, zIndex: 1 },
+  cartBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, backgroundColor: colors.orange600, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 14 },
+  cartBarText: { color: colors.white, fontWeight: '700', fontSize: 14, flex: 1 },
+  cartBarTotal: { color: colors.white, fontWeight: '900', fontSize: 15 },
   badgeText: { color: colors.white, fontWeight: '900' },
   labelInput: { borderWidth: 1, borderColor: colors.slate200, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, fontWeight: '700', color: colors.slate900, backgroundColor: colors.white },
   cartRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.slate100 },

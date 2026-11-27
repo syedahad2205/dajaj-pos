@@ -112,7 +112,7 @@ export function BillSheet({ order, onClose, onConfirm }: Props) {
             <View style={styles.flex}><Text style={styles.label}>Cash received</Text>{input(cashGiven, setCashGiven, `₹ ${total.toFixed(0)}`)}</View>
             <View style={[styles.flex, styles.changeBox]}>
               <Text style={styles.label}>Change to return</Text>
-              <Text style={[styles.change, change < 0 && styles.changeShort]}>{cashGiven ? (change < 0 ? `Short ₹${(-change).toFixed(0)}` : `₹${change.toFixed(0)}`) : '—'}</Text>
+              <Text style={[styles.change, !!cashGiven && change < 0 && styles.changeShort]}>{cashGiven ? (change < 0 ? `Short ₹${(-change).toFixed(0)}` : `₹${change.toFixed(0)}`) : '—'}</Text>
             </View>
           </View>
         ) : null}

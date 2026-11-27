@@ -7,6 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTabBarInset } from '@/core/ui/hooks/useTabBarInset';
 import { useQuery } from '@tanstack/react-query';
 import { colors, radius } from '@/core/ui/theme/colors';
 import { useConnectivityStore } from '@/core/connectivity/useConnectivityStore';
@@ -21,6 +22,7 @@ import type { LocalBill, ServerBill } from '@/modules/pos/types';
 type Row = { kind: 'local'; bill: LocalBill } | { kind: 'server'; bill: ServerBill };
 
 export function BillsScreen({ onOpenPos }: { onOpenPos?: () => void }) {
+  const tabInset = useTabBarInset();
   const isOnline = useConnectivityStore((s) => s.isOnline);
   const today = todayKey();
   const bills = usePosStore((s) => s.bills);
@@ -63,7 +65,7 @@ export function BillsScreen({ onOpenPos }: { onOpenPos?: () => void }) {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.screen, { paddingBottom: tabInset }]} edges={['top', 'left', 'right']}>
       <Text style={styles.title}>Today's Bills</Text>
       <View style={styles.summary}>
         <Text style={styles.sumBig}>₹{totals.total.toFixed(0)}</Text>
