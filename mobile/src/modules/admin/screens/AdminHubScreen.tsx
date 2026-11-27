@@ -1,7 +1,7 @@
 /**
- * Admin tab: every admin area of dajaj.in, grouped by section. Admin-only —
- * the tab is not shown to Managers, and each data call is still checked by the
- * server/Firestore rules.
+ * Admin tab: the admin areas of dajaj.in this person's role includes (all of
+ * them for an Admin), grouped by section. Each data call is still checked by
+ * the server/Firestore rules.
  */
 import React from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
@@ -10,7 +10,8 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { colors, radius } from '@/core/ui/theme/colors';
 import { useTabBarInset } from '@/core/ui/hooks/useTabBarInset';
-import { ADMIN_MODULES, type AdminModule } from '@/modules/admin/registry';
+import { modulesFor, type AdminModule } from '@/modules/admin/registry';
+import { useIsAdmin, usePerms } from '@/core/auth/permissions';
 import type { RootStackParamList } from '@/navigation/AppNavigator';
 
 const SECTIONS = ['Store', 'Finance', 'Finance settings', 'Delivery platforms'] as const;
@@ -18,7 +19,10 @@ const SECTIONS = ['Store', 'Finance', 'Finance settings', 'Delivery platforms'] 
 export function AdminHubScreen() {
   const tabInset = useTabBarInset();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const sections = SECTIONS.map((title) => ({ title, data: ADMIN_MODULES.filter((m) => m.section === title) }));
+  const perms = usePerms();
+  const isAdmin = useIsAdmin();
+  const mine = modulesFor(perms, isAdmin);
+  const sections = SECTIONS.map((title) => ({ title, data: mine.filter((m) => m.section === title) })).filter((s) => s.data.length > 0);
 
   const open = (m: AdminModule) => {
     if (m.screen) navigation.navigate('AdminModule', { key: m.key, title: m.title });

@@ -13,6 +13,7 @@ import { Modal } from '@/core/ui/components/Modal';
 import { Button } from '@/core/ui/components/Button';
 import type { MenuTreeNode } from '@/modules/pos/types';
 import { AdminPage, Card, Field, SmallButton, rupees } from '@/modules/admin/ui';
+import { useCan } from '@/core/auth/permissions';
 
 const menuApi = {
   tree: () => serverApi<{ menu: MenuTreeNode[] }>('GET', '/mobile/v1/admin/menu').then((r) => r.menu),
@@ -26,6 +27,7 @@ const menuApi = {
 };
 
 export function MenuScreen() {
+  const canEdit = useCan('menu', 'write');
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['admin-menu'], queryFn: menuApi.tree });
   const [openCat, setOpenCat] = useState<string | null>(null);
@@ -67,26 +69,26 @@ export function MenuScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '900', color: cat.isAvailable ? '#0f172a' : '#94a3b8' }}>{cat.name}</Text>
                 <Text style={{ fontSize: 12, color: '#64748b' }}>{items.length} items{cat.isAvailable ? '' : ' · hidden'}</Text>
               </View>
-              <Switch value={cat.isAvailable} onValueChange={() => toggle.mutate(cat)} />
+              <Switch disabled={!canEdit} value={cat.isAvailable} onValueChange={() => toggle.mutate(cat)} />
             </Pressable>
             {isOpen ? (
               <View style={{ marginTop: 8 }}>
                 {items.map((item) => (
                   <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 0.5, borderTopColor: '#e2e8f0', gap: 8 }}>
-                    <Pressable style={{ flex: 1 }} onPress={() => openEdit(item)}>
+                    <Pressable style={{ flex: 1 }} disabled={!canEdit} onPress={() => openEdit(item)}>
                       <Text style={{ fontWeight: '700', color: item.isAvailable ? '#0f172a' : '#94a3b8' }}>{item.name}</Text>
                       <Text style={{ fontSize: 12, color: '#64748b' }}>
                         {rupees(item.price)}
                         {item.children.length ? ` · ${item.children.map((g) => g.name).join(', ')}` : ''}
                       </Text>
                     </Pressable>
-                    <Switch value={item.isAvailable} onValueChange={() => toggle.mutate(item)} />
+                    <Switch disabled={!canEdit} value={item.isAvailable} onValueChange={() => toggle.mutate(item)} />
                   </View>
                 ))}
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                {canEdit ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                   <SmallButton title="+ Add item" onPress={() => { setAdding(cat); setName(''); setPrice(''); }} />
                   <SmallButton title="Rename" onPress={() => openEdit(cat)} />
-                </View>
+                </View> : null}
               </View>
             ) : null}
           </Card>

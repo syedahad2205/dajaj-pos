@@ -13,6 +13,7 @@
 import type { MobileIdentity } from '@/modules/daily-closing/types';
 import { API_BASE } from '@/config';
 import { logger, nextRequestId } from '@/core/logging/logger';
+import { ALL_PERMISSIONS, MANAGER_PRESET, cleanPermissions, type Permissions } from '@shared/features';
 
 export type WhoamiResult = MobileIdentity;
 
@@ -50,7 +51,7 @@ export async function whoami(idToken: string): Promise<WhoamiResult> {
   // a cryptic "Unexpected character" parse error.
   const rawBody = await response.text();
   let data:
-    | { success: true; uid: string; role: 'admin' | 'manager'; fullName: string; email: string | null }
+    | { success: true; uid: string; role: 'admin' | 'manager'; roleName?: string; perms?: Permissions; fullName: string; email: string | null }
     | { success: false; message: string };
   try {
     data = JSON.parse(rawBody);
@@ -74,9 +75,13 @@ export async function whoami(idToken: string): Promise<WhoamiResult> {
     throw new Error(data.message);
   }
 
+  // Older servers don't send perms: Admin = everything, staff = the Manager preset.
+  const perms = data.role === 'admin' ? ALL_PERMISSIONS : data.perms ? cleanPermissions(data.perms) : MANAGER_PRESET.perms;
   return {
     uid: data.uid,
     role: data.role,
+    roleName: data.roleName ?? (data.role === 'admin' ? 'Administrator' : MANAGER_PRESET.name),
+    perms,
     fullName: data.fullName,
     email: data.email,
   };

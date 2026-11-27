@@ -22,6 +22,7 @@ import { syncPosBills } from '@/modules/pos/sync';
 import { shareOnWhatsApp } from '@/modules/pos/receipt';
 import type { LocalBill, ServerBill } from '@/modules/pos/types';
 import { shiftDateKey } from '@shared/dates';
+import { useCan } from '@/core/auth/permissions';
 
 type Row = { kind: 'local'; bill: LocalBill } | { kind: 'server'; bill: ServerBill };
 
@@ -72,6 +73,7 @@ function asLocal(b: ServerBill): LocalBill {
 }
 
 export function BillsScreen({ onOpenPos }: { onOpenPos?: () => void }) {
+  const canReopen = useCan('bills', 'write');
   const tabInset = useTabBarInset();
   const isOnline = useConnectivityStore((s) => s.isOnline);
   const today = todayKey();
@@ -225,7 +227,7 @@ export function BillsScreen({ onOpenPos }: { onOpenPos?: () => void }) {
               {b.status !== 'void' ? (
                 <View style={styles.actions}>
                   <Pressable style={styles.wa} onPress={() => void shareOnWhatsApp(b)}><Text style={styles.waText}>WhatsApp PDF</Text></Pressable>
-                  {isToday ? (
+                  {isToday && canReopen ? (
                     <Pressable style={styles.reopen} onPress={() => { setReopenTarget(b); setReason(''); }}><Text style={styles.reopenText}>Reopen & Edit</Text></Pressable>
                   ) : null}
                 </View>

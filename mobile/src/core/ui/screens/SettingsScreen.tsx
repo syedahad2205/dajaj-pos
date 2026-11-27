@@ -109,7 +109,7 @@ export function SettingsScreen() {
         <Row label="Email" value={user?.email ?? '—'} />
         <Row
           label="Role"
-          value={user?.role ? ROLE_LABEL[user.role] : '—'}
+          value={user?.roleName ?? (user?.role ? ROLE_LABEL[user.role] : '—')}
           last
         />
       </View>

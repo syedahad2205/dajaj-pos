@@ -20,10 +20,12 @@ import { VariantSheet } from '@/modules/pos/components/VariantSheet';
 import { BillSheet, type BillDetails } from '@/modules/pos/components/BillSheet';
 import { BillDoneSheet } from '@/modules/pos/components/BillDoneSheet';
 import type { MenuTreeNode, PosModifier } from '@/modules/pos/types';
+import { useCan } from '@/core/auth/permissions';
 
 type PhoneTab = 'orders' | 'menu' | 'cart';
 
 export function PosScreen() {
+  const canBill = useCan('pos', 'write');
   const tabInset = useTabBarInset();
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
@@ -225,8 +227,8 @@ export function PosScreen() {
               </View>
             )}
           />
-          <Pressable disabled={activeOrder.items.length === 0} onPress={() => setBilling(true)} style={[styles.billBtn, activeOrder.items.length === 0 && styles.billBtnOff]}>
-            <Text style={styles.billBtnText}>Bill · ₹{cartTotal(activeOrder.items).toFixed(0)}</Text>
+          <Pressable disabled={!canBill || activeOrder.items.length === 0} onPress={() => setBilling(true)} style={[styles.billBtn, (!canBill || activeOrder.items.length === 0) && styles.billBtnOff]}>
+            <Text style={styles.billBtnText}>{canBill ? `Bill · ₹${cartTotal(activeOrder.items).toFixed(0)}` : 'View only — your role can\'t bill'}</Text>
           </Pressable>
         </>
       )}

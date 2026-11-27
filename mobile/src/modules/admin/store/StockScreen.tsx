@@ -5,8 +5,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { serverApi } from '@/core/api/serverApi';
 import type { MenuTreeNode } from '@/modules/pos/types';
 import { AdminPage, Card } from '@/modules/admin/ui';
+import { useCan } from '@/core/auth/permissions';
 
 export function StockScreen() {
+  const canEdit = useCan('stock', 'write');
   const qc = useQueryClient();
   const menu = useQuery({ queryKey: ['admin-menu'], queryFn: () => serverApi<{ menu: MenuTreeNode[] }>('GET', '/mobile/v1/admin/menu').then((r) => r.menu) });
   const stock = useQuery({ queryKey: ['admin-stock'], queryFn: () => serverApi<{ outOfStock: string[] }>('GET', '/mobile/v1/admin/stock').then((r) => new Set(r.outOfStock)) });
@@ -31,7 +33,7 @@ export function StockScreen() {
             {items.map((i) => (
               <View key={i.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
                 <Text style={{ flex: 1, fontWeight: '700', color: out.has(i.id) ? '#e11d48' : '#0f172a' }}>{i.name}{out.has(i.id) ? '  · out of stock' : ''}</Text>
-                <Switch value={!out.has(i.id)} onValueChange={(inStock) => set.mutate({ ids: [i.id], out: !inStock })} />
+                <Switch disabled={!canEdit} value={!out.has(i.id)} onValueChange={(inStock) => set.mutate({ ids: [i.id], out: !inStock })} />
               </View>
             ))}
           </Card>

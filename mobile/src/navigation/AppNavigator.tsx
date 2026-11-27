@@ -12,7 +12,8 @@ import { colors } from '@/core/ui/theme/colors';
 import { useAuthStore } from '@/core/auth/useAuthStore';
 import { PosScreen } from '@/modules/pos/screens/PosScreen';
 import { BillsScreen } from '@/modules/pos/screens/BillsScreen';
-import { canAccess, type StaffRole } from '@shared/roles';
+import { canSee, type Permissions } from '@shared/features';
+import { modulesFor } from '@/modules/admin/registry';
 import { AdminHubScreen } from '@/modules/admin/screens/AdminHubScreen';
 import { AdminModuleScreen } from '@/modules/admin/screens/AdminModuleScreen';
 
@@ -110,14 +111,23 @@ const ANDROID_TAB_SCREEN_OPTIONS = {
 type TabName = keyof TabParamList;
 
 /**
- * Tabs by role (only two roles exist):
- *   manager → POS, Bills, Today (Daily Closing), History, Settings
- *   admin   → POS, Bills, Today, Admin (every dajaj.in admin area), Settings
- *             (closing history lives inside Admin)
+ * Tabs by what the person's role allows (shared/features.ts):
+ *   POS → pos · Bills → bills · Today → dailyClosing
+ *   Admin → any admin area the role has (always for Admins)
+ *   History → Daily Closing history, only when there's no Admin tab
+ *             (otherwise it lives inside Admin)
+ *   Settings → always
  */
-function tabsForRole(role: StaffRole | undefined): TabName[] {
-  if (canAccess(role, 'admin')) return ['POS', 'Bills', 'Home', 'Admin', 'Settings'];
-  return ['POS', 'Bills', 'Home', 'History', 'Settings'];
+function tabsFor(perms: Permissions, isAdmin: boolean): TabName[] {
+  const tabs: TabName[] = [];
+  if (isAdmin || canSee(perms, 'pos')) tabs.push('POS');
+  if (isAdmin || canSee(perms, 'bills')) tabs.push('Bills');
+  if (isAdmin || canSee(perms, 'dailyClosing')) tabs.push('Home');
+  const hasAdminTab = modulesFor(perms, isAdmin).length > 0;
+  if (hasAdminTab) tabs.push('Admin');
+  else if (canSee(perms, 'dailyClosing')) tabs.push('History');
+  tabs.push('Settings');
+  return tabs;
 }
 
 function BillsTab({ navigation }: { navigation: { navigate: (name: 'POS') => void } }) {
@@ -134,8 +144,8 @@ const TAB_SCREENS: Record<TabName, { component: React.ComponentType<any>; title:
 };
 
 function TabNavigator() {
-  const role = useAuthStore((s) => s.user?.role);
-  const tabs = tabsForRole(role);
+  const user = useAuthStore((s) => s.user);
+  const tabs = tabsFor(user?.perms ?? {}, user?.role === 'admin');
 
   if (Platform.OS === 'android') {
     return (

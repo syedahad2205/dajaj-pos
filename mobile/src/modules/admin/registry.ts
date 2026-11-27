@@ -1,9 +1,11 @@
 /**
- * Every Admin area of dajaj.in, as it appears in the app's Admin tab.
+ * Every Admin area of dajaj.in, as it appears in the app's Admin tab. Each
+ * area belongs to a role feature; staff see only the areas their role has.
  * `screen` is set once the native screen exists; until then the hub shows the
  * item as "coming soon". Riders, Orders and Delivery are parked (not listed).
  */
 import type React from 'react';
+import { canSee, type FeatureKey, type Permissions } from '@shared/features';
 import { HistoryScreen } from '@/modules/daily-closing/screens/HistoryScreen';
 import { FinanceDashboardScreen } from '@/modules/admin/finance/FinanceDashboardScreen';
 import { TransactionsScreen } from '@/modules/admin/finance/TransactionsScreen';
@@ -36,37 +38,46 @@ export interface AdminModule {
   screen?: React.ComponentType<any>;
   /** Kept on the website on purpose (file-based, desktop-sized work) — shown as "On website". */
   webOnly?: boolean;
+  /** The role feature that opens this area (shared/features.ts). */
+  feature?: FeatureKey;
+  /** Only Admins (staff & roles). */
+  adminOnly?: boolean;
 }
 
 export const ADMIN_MODULES: AdminModule[] = [
-  { key: 'sales', section: 'Store', title: 'Sales', description: 'Sales by day, item and payment mode', screen: SalesScreen },
-  { key: 'menu', section: 'Store', title: 'Menu builder', description: 'Categories, items, prices, availability', screen: MenuScreen },
-  { key: 'stock', section: 'Store', title: 'Stock control', description: 'Mark items out of stock', screen: StockScreen },
-  { key: 'feedback', section: 'Store', title: 'Customer feedback', description: 'Feedback from the QR on packaging', screen: FeedbackScreen },
+  { key: 'sales', feature: 'sales', section: 'Store', title: 'Sales', description: 'Sales by day, item and payment mode', screen: SalesScreen },
+  { key: 'menu', feature: 'menu', section: 'Store', title: 'Menu builder', description: 'Categories, items, prices, availability', screen: MenuScreen },
+  { key: 'stock', feature: 'stock', section: 'Store', title: 'Stock control', description: 'Mark items out of stock', screen: StockScreen },
+  { key: 'feedback', feature: 'feedback', section: 'Store', title: 'Customer feedback', description: 'Feedback from the QR on packaging', screen: FeedbackScreen },
 
-  { key: 'finance-dashboard', section: 'Finance', title: 'Finance dashboard', description: 'Cash, bank, sales and expenses at a glance', screen: FinanceDashboardScreen },
-  { key: 'closing-history', section: 'Finance', title: 'Closing history', description: 'Past Daily Closings', screen: HistoryScreen },
-  { key: 'transactions', section: 'Finance', title: 'Transactions', description: 'Every entry — search, filter, edit', screen: TransactionsScreen },
-  { key: 'quick-entry', section: 'Finance', title: 'Quick entry', description: 'Log an expense or income fast', screen: QuickEntryScreen },
-  { key: 'quick-entry-activity', section: 'Finance', title: 'Quick entry activity', description: 'What was entered, by whom', screen: QuickEntryActivityScreen },
-  { key: 'passbook', section: 'Finance', title: 'Passbook', description: 'Running balance per account', screen: AccountsScreen },
-  { key: 'reports', section: 'Finance', title: 'Reports (P&L)', description: 'Profit and loss by period', screen: ReportsScreen },
-  { key: 'accounts', section: 'Finance', title: 'Accounts & statements', description: 'Balances, and each account\'s statement', screen: AccountsScreen },
-  { key: 'categories', section: 'Finance', title: 'Categories', description: 'Expense and income categories', screen: CategoriesScreen },
-  { key: 'vendors', section: 'Finance', title: 'Vendors', description: 'Suppliers and what you owe them', screen: VendorsScreen },
-  { key: 'owner-withdrawals', section: 'Finance', title: 'Owner withdrawals', description: 'Money taken out by the owner', screen: OwnerWithdrawalsScreen },
-  { key: 'ai', section: 'Finance', title: 'AI assistant', description: 'Ask questions about your numbers', screen: AiAssistantScreen },
+  { key: 'finance-dashboard', feature: 'financeDashboard', section: 'Finance', title: 'Finance dashboard', description: 'Cash, bank, sales and expenses at a glance', screen: FinanceDashboardScreen },
+  { key: 'closing-history', feature: 'dailyClosing', section: 'Finance', title: 'Closing history', description: 'Past Daily Closings', screen: HistoryScreen },
+  { key: 'transactions', feature: 'transactions', section: 'Finance', title: 'Transactions', description: 'Every entry — search, filter, edit', screen: TransactionsScreen },
+  { key: 'quick-entry', feature: 'quickEntry', section: 'Finance', title: 'Quick entry', description: 'Log an expense or income fast', screen: QuickEntryScreen },
+  { key: 'quick-entry-activity', feature: 'quickEntryActivity', section: 'Finance', title: 'Quick entry activity', description: 'What was entered, by whom', screen: QuickEntryActivityScreen },
+  { key: 'passbook', feature: 'accounts', section: 'Finance', title: 'Passbook', description: 'Running balance per account', screen: AccountsScreen },
+  { key: 'reports', feature: 'reports', section: 'Finance', title: 'Reports (P&L)', description: 'Profit and loss by period', screen: ReportsScreen },
+  { key: 'accounts', feature: 'accounts', section: 'Finance', title: 'Accounts & statements', description: 'Balances, and each account\'s statement', screen: AccountsScreen },
+  { key: 'categories', feature: 'categories', section: 'Finance', title: 'Categories', description: 'Expense and income categories', screen: CategoriesScreen },
+  { key: 'vendors', feature: 'vendors', section: 'Finance', title: 'Vendors', description: 'Suppliers and what you owe them', screen: VendorsScreen },
+  { key: 'owner-withdrawals', feature: 'ownerWithdrawals', section: 'Finance', title: 'Owner withdrawals', description: 'Money taken out by the owner', screen: OwnerWithdrawalsScreen },
+  { key: 'ai', feature: 'aiAssistant', section: 'Finance', title: 'AI assistant', description: 'Ask questions about your numbers', screen: AiAssistantScreen },
 
-  { key: 'users', section: 'Finance settings', title: 'Managers & Admins', description: 'Who can sign in, and their role', screen: StaffScreen },
-  { key: 'defaults', section: 'Finance settings', title: 'Defaults', description: 'Default accounts and values', screen: DefaultsScreen },
-  { key: 'locks', section: 'Finance settings', title: 'Locks', description: 'Lock past periods from edits', screen: LocksScreen },
-  { key: 'pigmi', section: 'Finance settings', title: 'Pigmi', description: 'Pigmi deposit settings', screen: PigmiScreen },
-  { key: 'quick-entry-rules', section: 'Finance settings', title: 'Quick entry rules', description: 'Shortcuts and auto-categorising', screen: PayeeRulesScreen },
-  { key: 'audit-log', section: 'Finance settings', title: 'Audit log', description: 'Every change, who and when', screen: AuditLogScreen },
-  { key: 'backup', section: 'Finance settings', title: 'Backup', description: 'Excel backup & restore — on dajaj.in', webOnly: true },
+  { key: 'users', section: 'Finance settings', title: 'Staff & roles', description: 'Who can sign in, and custom roles', adminOnly: true, screen: StaffScreen },
+  { key: 'defaults', feature: 'defaults', section: 'Finance settings', title: 'Defaults', description: 'Default accounts and values', screen: DefaultsScreen },
+  { key: 'locks', feature: 'locks', section: 'Finance settings', title: 'Locks', description: 'Lock past periods from edits', screen: LocksScreen },
+  { key: 'pigmi', feature: 'pigmi', section: 'Finance settings', title: 'Pigmi', description: 'Pigmi deposit settings', screen: PigmiScreen },
+  { key: 'quick-entry-rules', feature: 'quickEntryRules', section: 'Finance settings', title: 'Quick entry rules', description: 'Shortcuts and auto-categorising', screen: PayeeRulesScreen },
+  { key: 'audit-log', feature: 'auditLog', section: 'Finance settings', title: 'Audit log', description: 'Every change, who and when', screen: AuditLogScreen },
+  { key: 'backup', feature: 'backup', section: 'Finance settings', title: 'Backup', description: 'Excel backup & restore — on dajaj.in', webOnly: true },
 
-  { key: 'zomato', section: 'Delivery platforms', title: 'Zomato', description: 'Import reports, enter payouts, analytics', screen: makePlatformScreen('zomato') },
-  { key: 'swiggy', section: 'Delivery platforms', title: 'Swiggy', description: 'Import orders, enter payouts, item categories', screen: makePlatformScreen('swiggy') },
+  { key: 'zomato', feature: 'zomato', section: 'Delivery platforms', title: 'Zomato', description: 'Import reports, enter payouts, analytics', screen: makePlatformScreen('zomato') },
+  { key: 'swiggy', feature: 'swiggy', section: 'Delivery platforms', title: 'Swiggy', description: 'Import orders, enter payouts, item categories', screen: makePlatformScreen('swiggy') },
 ];
 
 export const moduleByKey = (key: string) => ADMIN_MODULES.find((m) => m.key === key);
+
+/** Areas this person may open: Admin sees all; staff see their role's features. */
+export function modulesFor(perms: Permissions, isAdmin: boolean): AdminModule[] {
+  return ADMIN_MODULES.filter((m) => (isAdmin ? true : !m.adminOnly && !!m.feature && canSee(perms, m.feature)));
+}

@@ -1,4 +1,5 @@
 import type { StaffRole } from '@shared/roles';
+import type { Permissions } from '@shared/features';
 /**
  * Type-only mirror of the relevant shapes from lib/finance.ts (web project).
  *
@@ -166,8 +167,12 @@ export interface FinanceUserPublic {
 // access, resolved via GET /api/mobile/v1/finance/auth/whoami.
 export interface MobileIdentity {
   uid: string;
-  /** Only two staff roles: Admin (everything) and Manager (POS, Bills, Daily Closing). */
+  /** Admin (everything) or staff ("manager") with a custom role. */
   role: StaffRole;
+  /** The role's name, e.g. "Manager", "Cashier". */
+  roleName: string;
+  /** What the role allows (shared/features.ts); Admin has everything. */
+  perms: Permissions;
   fullName: string;
   email: string | null;
 }

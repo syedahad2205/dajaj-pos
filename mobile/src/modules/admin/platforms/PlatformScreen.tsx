@@ -14,6 +14,7 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import { Button } from '@/core/ui/components/Button';
 import { platformApi, isSettled, type ImportResult, type Platform, type PlatformImport } from '@/modules/admin/platforms/api';
 import { AdminPage, Card, Chips, Empty, Field, Row, SmallButton, Stat, StatGrid, rupees } from '@/modules/admin/ui';
+import { useCan } from '@/core/auth/permissions';
 
 type Tab = 'reports' | 'import' | 'analytics' | 'categories';
 const NAME: Record<Platform, string> = { zomato: 'Zomato', swiggy: 'Swiggy' };
@@ -31,9 +32,10 @@ async function pickCsv(): Promise<{ name: string; text: string } | null> {
 export function makePlatformScreen(platform: Platform) {
   return function PlatformScreen() {
     const [tab, setTab] = useState<Tab>('reports');
+    const canEdit = useCan(platform, 'write');
     const tabs: Array<{ value: Tab; label: string }> = [
       { value: 'reports', label: 'Reports & payouts' },
-      { value: 'import', label: 'Import CSV' },
+      ...(canEdit ? [{ value: 'import' as Tab, label: 'Import CSV' }] : []),
       platform === 'zomato' ? { value: 'analytics', label: 'Analytics' } : { value: 'categories', label: 'Item categories' },
     ];
     return (
@@ -72,6 +74,7 @@ function Reports({ platform }: { platform: Platform }) {
 }
 
 function ImportDetail({ platform, imp, onBack }: { platform: Platform; imp: PlatformImport; onBack: () => void }) {
+  const canEdit = useCan(platform, 'write');
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['plat-report', platform, imp.id], queryFn: () => platformApi.report(platform, imp.id) });
   const [a, setA] = useState(String((platform === 'zomato' ? imp.netOrderValue : imp.totalCustomerPaid) ?? ''));
@@ -99,11 +102,13 @@ function ImportDetail({ platform, imp, onBack }: { platform: Platform; imp: Plat
         <Row label="Items sold" value={String(imp.totalQuantity)} />
         {imp.ordersParsed ? <Row label="Orders" value={String(imp.ordersParsed)} /> : null}
       </Card>
-      <Card title={`Payout (from the ${NAME[platform]} payout statement)`}>
-        <Field label={labels[0]} value={a} onChangeText={setA} keyboardType="decimal-pad" />
-        <Field label={labels[1]} value={b} onChangeText={setB} keyboardType="decimal-pad" />
-        <Button title={settle.isPending ? 'Saving…' : 'Save payout'} disabled={!(Number(a) > 0) || b === '' || settle.isPending} onPress={() => settle.mutate()} />
-      </Card>
+      {canEdit ? (
+        <Card title={`Payout (from the ${NAME[platform]} payout statement)`}>
+          <Field label={labels[0]} value={a} onChangeText={setA} keyboardType="decimal-pad" />
+          <Field label={labels[1]} value={b} onChangeText={setB} keyboardType="decimal-pad" />
+          <Button title={settle.isPending ? 'Saving…' : 'Save payout'} disabled={!(Number(a) > 0) || b === '' || settle.isPending} onPress={() => settle.mutate()} />
+        </Card>
+      ) : null}
       {r ? (
         <>
           <StatGrid>

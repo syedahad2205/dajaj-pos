@@ -4,6 +4,7 @@ import { Alert, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { serverApi } from '@/core/api/serverApi';
 import { AdminPage, Card, Empty, SmallButton } from '@/modules/admin/ui';
+import { useCan } from '@/core/auth/permissions';
 
 interface FeedbackItem {
   id: string;
@@ -15,6 +16,7 @@ interface FeedbackItem {
 }
 
 export function FeedbackScreen() {
+  const canEdit = useCan('feedback', 'write');
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['feedback'], queryFn: () => serverApi<{ feedback: FeedbackItem[] }>('GET', '/admin/feedback').then((r) => r.feedback) });
   const done = () => void qc.invalidateQueries({ queryKey: ['feedback'] });
@@ -34,8 +36,8 @@ export function FeedbackScreen() {
             <Text style={{ color: '#64748b', fontSize: 12 }}>{[f.mobileNumber, f.createdAt ? new Date(f.createdAt).toLocaleString('en-IN') : ''].filter(Boolean).join(' · ')}</Text>
             <Text style={{ color: '#1e293b', marginVertical: 6 }}>{f.feedback}</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {f.status === 'new' ? <SmallButton title="Mark reviewed" onPress={() => review.mutate(f.id)} /> : null}
-              <SmallButton title="Delete" tone="danger" onPress={() => Alert.alert('Delete feedback?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(f.id) }])} />
+              {canEdit && f.status === 'new' ? <SmallButton title="Mark reviewed" onPress={() => review.mutate(f.id)} /> : null}
+              {canEdit ? <SmallButton title="Delete" tone="danger" onPress={() => Alert.alert('Delete feedback?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(f.id) }])} /> : null}
             </View>
           </View>
         ))}

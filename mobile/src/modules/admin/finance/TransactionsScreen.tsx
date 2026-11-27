@@ -11,11 +11,14 @@ import { Modal } from '@/core/ui/components/Modal';
 import { Button } from '@/core/ui/components/Button';
 import { financeApi, type Txn, type TxnType } from '@/modules/admin/finance/api';
 import { AdminPage, Card, Chips, Empty, Field, Row, SmallButton, rupees } from '@/modules/admin/ui';
+import { useCan } from '@/core/auth/permissions';
 
 type Period = 'today' | 'yesterday' | '7d' | 'month' | '30d';
 const TYPE_LABEL: Record<TxnType, string> = { income: 'Income', expense: 'Expense', transfer: 'Transfer', owner_withdrawal: 'Owner withdrawal' };
 
 export function TransactionsScreen() {
+  const canEdit = useCan('transactions', 'write');
+  const canWithdraw = useCan('ownerWithdrawals', 'write');
   const qc = useQueryClient();
   const [period, setPeriod] = useState<Period>('7d');
   const [type, setType] = useState<TxnType | 'all'>('all');
@@ -95,13 +98,13 @@ export function TransactionsScreen() {
             {open.remarks ? <Row label="Remarks" value={open.remarks} /> : null}
             {open.referenceNumber ? <Row label="Reference" value={open.referenceNumber} /> : null}
             <Row label="Entered by" value={open.createdByName} />
-            {open.status === 'posted' && !open.autoPosted ? (
+            {open.status === 'posted' && !open.autoPosted && canEdit && (open.type !== 'owner_withdrawal' || canWithdraw) ? (
               <View style={{ marginTop: 12 }}>
                 <Field label="Void reason" value={reason} onChangeText={setReason} placeholder="Why is this entry wrong?" />
                 <Button title={voidTxn.isPending ? 'Voiding…' : 'Void this entry'} variant="danger" disabled={!reason.trim() || voidTxn.isPending} onPress={() => voidTxn.mutate()} />
               </View>
             ) : (
-              <Text style={{ color: '#64748b', marginTop: 10 }}>{open.status === 'void' ? 'This entry is void.' : 'Made automatically — change it at its source (e.g. Daily Closing).'}</Text>
+              <Text style={{ color: '#64748b', marginTop: 10 }}>{open.status === 'void' ? 'This entry is void.' : open.autoPosted ? 'Made automatically — change it at its source (e.g. Daily Closing).' : 'View only.'}</Text>
             )}
           </View>
         ) : null}

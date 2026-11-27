@@ -16,6 +16,7 @@ import { useDailyClosing, useClosingWorkTarget } from '@/modules/daily-closing/h
 import { toDateKey, formatDateDisplay } from '@/modules/daily-closing/utils/dateUtils';
 import { formatCurrency } from '@/modules/daily-closing/utils/formatUtils';
 import { colors, radius, shadow } from '@/core/ui/theme/colors';
+import { useCan } from '@/core/auth/permissions';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<TabParamList, 'Home'>,
@@ -38,6 +39,7 @@ const STATUS_CONFIG: Record<ClosingStatus, { bg: string; fg: string; border: str
 };
 
 export function HomeScreen({ navigation }: Props) {
+  const canClose = useCan('dailyClosing', 'write');
   const insets = useSafeAreaInsets();
   const today = toDateKey();
   const { data: target, refetch: refetchTarget } = useClosingWorkTarget();
@@ -94,20 +96,20 @@ export function HomeScreen({ navigation }: Props) {
         )}
       </View>
 
-      {/* CTA */}
-      <TouchableOpacity
+      {/* CTA — only for roles that can fill the closing */}
+      {canClose ? <TouchableOpacity
         style={styles.ctaBtn}
         onPress={openDailyClosing}
         activeOpacity={0.85}
         testID="daily-closing-cta"
       >
         <Text style={styles.ctaBtnText}>{cfg.ctaLabel}</Text>
-      </TouchableOpacity>
+      </TouchableOpacity> : null}
 
       {/* History shortcut */}
       <TouchableOpacity
         style={styles.historyBtn}
-        onPress={() => (navigation as { navigate: (n: string) => void }).navigate('History')}
+        onPress={() => (navigation as unknown as { navigate: (n: string, p?: object) => void }).navigate('AdminModule', { key: 'closing-history', title: 'Closing history' })}
         activeOpacity={0.7}
       >
         <Text style={styles.historyBtnText}>View History</Text>
