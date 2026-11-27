@@ -2,7 +2,6 @@
  * Every Admin area of dajaj.in, as it appears in the app's Admin tab.
  * `screen` is set once the native screen exists; until then the hub shows the
  * item as "coming soon". Riders, Orders and Delivery are parked (not listed).
- * Zomato/Swiggy are listed last and analysed separately.
  */
 import type React from 'react';
 import { HistoryScreen } from '@/modules/daily-closing/screens/HistoryScreen';
@@ -25,6 +24,7 @@ import { FeedbackScreen } from '@/modules/admin/store/FeedbackScreen';
 import { MenuScreen } from '@/modules/admin/store/MenuScreen';
 import { StockScreen } from '@/modules/admin/store/StockScreen';
 import { AiAssistantScreen } from '@/modules/admin/finance/AiAssistantScreen';
+import { makePlatformScreen } from '@/modules/admin/platforms/PlatformScreen';
 import { StaffScreen } from '@/modules/admin/screens/StaffScreen';
 
 export interface AdminModule {
@@ -65,8 +65,8 @@ export const ADMIN_MODULES: AdminModule[] = [
   { key: 'audit-log', section: 'Finance settings', title: 'Audit log', description: 'Every change, who and when', screen: AuditLogScreen },
   { key: 'backup', section: 'Finance settings', title: 'Backup', description: 'Excel backup & restore — on dajaj.in', webOnly: true },
 
-  { key: 'zomato', section: 'Delivery platforms', title: 'Zomato', description: 'Payouts, reports, analytics' },
-  { key: 'swiggy', section: 'Delivery platforms', title: 'Swiggy', description: 'Payouts, reports, categories' },
+  { key: 'zomato', section: 'Delivery platforms', title: 'Zomato', description: 'Import reports, enter payouts, analytics', screen: makePlatformScreen('zomato') },
+  { key: 'swiggy', section: 'Delivery platforms', title: 'Swiggy', description: 'Import orders, enter payouts, item categories', screen: makePlatformScreen('swiggy') },
 ];
 
 export const moduleByKey = (key: string) => ADMIN_MODULES.find((m) => m.key === key);

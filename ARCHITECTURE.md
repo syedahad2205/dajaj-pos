@@ -34,6 +34,9 @@ dajaj pos/
 | `shared/dates.ts` | Business days are **India dates** (`istDateKey`, `shiftDateKey`). |
 | `shared/pos/billTotals.ts` | Subtotal, delivery, discount (₹ or %), grand total, line totals. |
 | `shared/finance/stock.ts` | Daily Closing stock & shawarma types and the estimated-sales maths. |
+| `shared/pos/salesSummary.ts` | Item sales by category/variant for a set of bills. |
+| `shared/platforms/zomatoCsv.ts`, `swiggyCsv.ts` | Parsing the Zomato / Swiggy report CSVs. |
+| `shared/staff.ts` | The Admin/Manager list shape. |
 
 Web imports it as `@/shared/...`; the app as `@shared/...` (wired in `mobile/babel.config.js`, `mobile/metro.config.js`, `mobile/tsconfig.json`).
 
@@ -73,7 +76,7 @@ Server helpers for routes: `withMobilePos` / `withMobileAdmin` (`lib/mobilePosRo
 | Finance: Dashboard, Closing history, Transactions, Quick entry (+activity), Passbook, Reports (P&L), Accounts, Categories, Vendors, Owner withdrawals, AI assistant | Native |
 | Finance settings: Managers & Admins, Defaults, Locks, Pigmi, Quick entry rules, Audit log | Native |
 | Finance settings: Backup (Excel) | Website only — file-based |
-| Zomato, Swiggy | Website for now (needs server APIs for their 29 data functions + a file picker for CSV upload) |
+| Zomato, Swiggy: Reports & payouts, Import CSV, Analytics (Zomato), Item categories (Swiggy) | Native — `/api/mobile/v1/admin/platforms/{zomato,swiggy}` over the same services; CSV import end to end in `services/platformImportService.ts` |
 
 ## Releasing
 
