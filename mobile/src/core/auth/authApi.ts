@@ -50,7 +50,7 @@ export async function whoami(idToken: string): Promise<WhoamiResult> {
   // a cryptic "Unexpected character" parse error.
   const rawBody = await response.text();
   let data:
-    | { success: true; uid: string; role: 'admin' | 'financeManager'; fullName: string; email: string | null }
+    | { success: true; uid: string; role: 'admin' | 'financeManager' | 'manager'; fullName: string; email: string | null }
     | { success: false; message: string };
   try {
     data = JSON.parse(rawBody);

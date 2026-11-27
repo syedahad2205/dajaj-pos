@@ -2080,7 +2080,7 @@ SPEC CHECKSUMS:
   React-RuntimeHermes: 49f86328914021f50fd5a5b9756685f5f6d8b4da
   React-runtimescheduler: fed70991b942c6df752a59a22081e45fc811b11c
   React-utils: 02526ea15628a768b8db9517b6017a1785c734d2
-  ReactCodegen: 8b5341ecb61898b8bd40a73ebc443c6bf2d14423
+  ReactCodegen: bef510fe19118d9a887bd9975c871f05d2094cf7
   ReactCommon: 36d48f542b4010786d6b2bcee615fe5f906b7105
   RNCAsyncStorage: 71c8f2a45fd37d39669192239d13a9d291c55b43
   RNDateTimePicker: 9ec036a62ad0f5a2d04c1c7829338e87b4e423e7

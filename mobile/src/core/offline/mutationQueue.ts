@@ -27,6 +27,7 @@ export type MutationOperation =
   | 'removeDeposit'
   | 'updateSales'
   | 'setOpeningCash'
+  | 'updateStock'
   | 'closeDailyClosing';
 
 export type MutationStatus = 'pending' | 'syncing' | 'failed';
@@ -198,6 +199,8 @@ export function buildMutationPath(mutation: QueuedMutation): { path: string; met
       return { path: `${base}/sales`, method: 'PATCH' };
     case 'setOpeningCash':
       return { path: `${base}/opening-cash`, method: 'PATCH' };
+    case 'updateStock':
+      return { path: `${base}/stock`, method: 'PATCH' };
     case 'closeDailyClosing':
       return { path: base, method: 'PATCH' };
   }

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
 import { clearAdminBypassSession } from '@/lib/devAuth';
 import { auth } from '@/lib/firebase';
-import { getBillsByDate, updateBillByNumber, type Bill } from '@/lib/firestore';
+import { getBillsByDate, isActiveBill, updateBillByNumber, type Bill } from '@/lib/firestore';
 import { requirePosStaff } from '@/lib/roleGuard';
 import NativeDateField from '@/components/ui/NativeDateField';
 
@@ -71,11 +71,13 @@ export default function BillsHistoryPage() {
   };
 
   const report = useMemo(() => {
-    const sum = (mode: string) => bills.filter((b) => b.paymentMode === mode).reduce((s, b) => s + b.grandTotal, 0);
+    // Voided bills (replaced via Reopen & Edit) are listed but never counted.
+    const active = bills.filter(isActiveBill);
+    const sum = (mode: string) => active.filter((b) => b.paymentMode === mode).reduce((s, b) => s + b.grandTotal, 0);
     const cash = sum('Cash');
     const upi = sum('UPI');
     const card = sum('Card');
-    return { cash, upi, card, total: bills.reduce((s, b) => s + b.grandTotal, 0), count: bills.length };
+    return { cash, upi, card, total: active.reduce((s, b) => s + b.grandTotal, 0), count: active.length };
   }, [bills]);
 
   const handleSave = async () => {
@@ -182,7 +184,7 @@ export default function BillsHistoryPage() {
           ) : (
             <div className="divide-y divide-neutral-100">
               {bills.map((bill) => (
-                <div key={bill.billNo} className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 transition-colors">
+                <div key={bill.billNo} className={`flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 transition-colors ${isActiveBill(bill) ? '' : 'opacity-60'}`}>
 
                   {/* Order label */}
                   <div className="w-28 flex-shrink-0">
@@ -195,6 +197,11 @@ export default function BillsHistoryPage() {
                     <p className="text-xs text-neutral-400 mt-0.5">{formatTime(bill.createdAt)}</p>
                     {bill.punchedBy && (
                       <p className="text-xs text-neutral-400 truncate mt-0.5">👤 {bill.punchedBy}</p>
+                    )}
+                    {!isActiveBill(bill) && (
+                      <p className="text-xs font-semibold text-red-600 truncate mt-0.5">
+                        VOID{bill.voidReason ? ` · ${bill.voidReason}` : ''}{bill.voidedBy ? ` · ${bill.voidedBy}` : ''}
+                      </p>
                     )}
                   </div>
 
@@ -211,8 +218,9 @@ export default function BillsHistoryPage() {
                   {/* Actions */}
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     <button
+                      disabled={!isActiveBill(bill)}
                       onClick={() => setEditBill({ billNo: bill.billNo, customerName: bill.customer.name, paymentMode: bill.paymentMode })}
-                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-600 transition-colors"
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-600 transition-colors disabled:opacity-40"
                     >
                       Edit
                     </button>

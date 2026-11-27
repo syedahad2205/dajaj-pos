@@ -9,9 +9,20 @@ import { SettingsScreen } from '@/core/ui/screens/SettingsScreen';
 import { DailyClosingScreen } from '@/modules/daily-closing/screens/DailyClosingScreen';
 import { LogViewerScreen } from '@/core/logging/LogViewerScreen';
 import { colors } from '@/core/ui/theme/colors';
+import { useAuthStore } from '@/core/auth/useAuthStore';
+import { PosScreen } from '@/modules/pos/screens/PosScreen';
+import { BillsScreen } from '@/modules/pos/screens/BillsScreen';
 
 // SF Symbols are iOS-only — Android uses bundled PNGs (tinted natively)
 const TAB_ICONS = {
+  POS: {
+    ios: 'cart.fill',
+    android: require('@/assets/icons/home.png'),
+  },
+  Bills: {
+    ios: 'doc.text.fill',
+    android: require('@/assets/icons/history.png'),
+  },
   Home: {
     ios: 'house.fill',
     android: require('@/assets/icons/home.png'),
@@ -59,6 +70,8 @@ export type RootStackParamList = {
 };
 
 export type TabParamList = {
+  POS: undefined;
+  Bills: undefined;
   Home: undefined;
   History: undefined;
   Settings: undefined;
@@ -85,43 +98,51 @@ const ANDROID_TAB_SCREEN_OPTIONS = {
   },
 };
 
+type TabName = keyof TabParamList;
+
+/**
+ * Tabs by role:
+ *   pos            → POS, Bills, Settings
+ *   manager, admin → POS, Bills, Today (Daily Closing), History, Settings
+ *   financeManager → Today, History, Settings
+ */
+function tabsForRole(role: string | undefined): TabName[] {
+  if (role === 'pos') return ['POS', 'Bills', 'Settings'];
+  if (role === 'financeManager') return ['Home', 'History', 'Settings'];
+  return ['POS', 'Bills', 'Home', 'History', 'Settings'];
+}
+
+function BillsTab({ navigation }: { navigation: { navigate: (name: 'POS') => void } }) {
+  return <BillsScreen onOpenPos={() => navigation.navigate('POS')} />;
+}
+
+const TAB_SCREENS: Record<TabName, { component: React.ComponentType<any>; title: string }> = {
+  POS: { component: PosScreen, title: 'POS' },
+  Bills: { component: BillsTab, title: 'Bills' },
+  Home: { component: HomeScreen, title: 'Today' },
+  History: { component: HistoryScreen, title: 'History' },
+  Settings: { component: SettingsScreen, title: 'Settings' },
+};
+
 function TabNavigator() {
+  const role = useAuthStore((s) => s.user?.role);
+  const tabs = tabsForRole(role);
+
   if (Platform.OS === 'android') {
     return (
       <JSTab.Navigator screenOptions={ANDROID_TAB_SCREEN_OPTIONS}>
-        <JSTab.Screen
-          name="Home"
-          component={HomeScreen}
-          options={{
-            title: 'Today',
-            headerShown: false,
-            tabBarIcon: ({ color, size }) => TAB_ICONS.Home.android
-              ? <AndroidTabIcon source={TAB_ICONS.Home.android} color={color} size={size} />
-              : null,
-          }}
-        />
-        <JSTab.Screen
-          name="History"
-          component={HistoryScreen}
-          options={{
-            title: 'History',
-            headerShown: false,
-            tabBarIcon: ({ color, size }) => TAB_ICONS.History.android
-              ? <AndroidTabIcon source={TAB_ICONS.History.android} color={color} size={size} />
-              : null,
-          }}
-        />
-        <JSTab.Screen
-          name="Settings"
-          component={SettingsScreen}
-          options={{
-            title: 'Settings',
-            headerShown: false,
-            tabBarIcon: ({ color, size }) => TAB_ICONS.Settings.android
-              ? <AndroidTabIcon source={TAB_ICONS.Settings.android} color={color} size={size} />
-              : null,
-          }}
-        />
+        {tabs.map((name) => (
+          <JSTab.Screen
+            key={name}
+            name={name}
+            component={TAB_SCREENS[name].component}
+            options={{
+              title: TAB_SCREENS[name].title,
+              headerShown: false,
+              tabBarIcon: ({ color, size }) => <AndroidTabIcon source={TAB_ICONS[name].android} color={color} size={size} />,
+            }}
+          />
+        ))}
       </JSTab.Navigator>
     );
   }
@@ -140,21 +161,14 @@ function TabNavigator() {
         sceneStyle: { backgroundColor: colors.pageBg },
       }}
     >
-      <NativeTab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{ title: 'Today', headerShown: false, tabBarIcon: tabIcon('Home') }}
-      />
-      <NativeTab.Screen
-        name="History"
-        component={HistoryScreen}
-        options={{ title: 'History', headerShown: false, tabBarIcon: tabIcon('History') }}
-      />
-      <NativeTab.Screen
-        name="Settings"
-        component={SettingsScreen}
-        options={{ title: 'Settings', headerShown: false, tabBarIcon: tabIcon('Settings') }}
-      />
+      {tabs.map((name) => (
+        <NativeTab.Screen
+          key={name}
+          name={name}
+          component={TAB_SCREENS[name].component}
+          options={{ title: TAB_SCREENS[name].title, headerShown: false, tabBarIcon: tabIcon(name) }}
+        />
+      ))}
     </NativeTab.Navigator>
   );
 }

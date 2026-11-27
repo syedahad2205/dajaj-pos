@@ -80,10 +80,13 @@ async function replayDateQueue(targetDate: string, idToken: string): Promise<voi
       if (result.success) {
         // Cache the authoritative server response (Requirement 6.2)
         if (queryClient) {
-          queryClient.setQueryData(
-            ['dailyClosing', targetDate],
-            result.closing,
-          );
+          if (next.operation === 'updateStock') {
+            // Stock replies carry the stock view, not the closing.
+            const view = (result as unknown as { view?: unknown }).view;
+            if (view) queryClient.setQueryData(['dailyStock', targetDate], view);
+          } else {
+            queryClient.setQueryData(['dailyClosing', targetDate], result.closing);
+          }
         }
         dequeue(next.id);
         logger.sync.itemSuccess(next.id, next.operation, targetDate);

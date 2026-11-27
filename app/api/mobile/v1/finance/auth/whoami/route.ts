@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyFinanceAccessRequest, type MobileFinanceRole } from "@/lib/mobileFinanceAuth";
+import { ALL_STAFF_ROLES, verifyMobileStaffRequest } from "@/lib/mobileStaffAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +23,13 @@ export async function OPTIONS() {
  * Resolves the signed-in Firebase Auth user's finance identity for the
  * React Native app. Called right after signInWithEmailAndPassword —
  * Firebase handles authentication; this route answers authorization:
- * which role (admin | financeManager) and display name.
+ * which role (admin | manager | financeManager | pos) and display name.
+ * The app uses the role to decide which tabs to show (POS, Daily Closing).
  *
- * Returns 403 if the account has no finance access (e.g. a customer account).
+ * Returns 403 if the account has no staff access (e.g. a customer account).
  */
 export async function GET(request: Request) {
-  const verified = await verifyFinanceAccessRequest(request);
+  const verified = await verifyMobileStaffRequest(request, ALL_STAFF_ROLES);
   if (!verified.ok) {
     return verified.response;
   }
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
   const response = NextResponse.json({
     success: true,
     uid: verified.uid,
-    role: verified.role as MobileFinanceRole,
+    role: verified.role,
     fullName: verified.fullName,
     email: verified.email,
   });

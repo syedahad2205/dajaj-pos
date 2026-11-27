@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { getBillsByDate, type Bill } from '@/lib/firestore';
+import { getBillsByDate, isActiveBill, type Bill } from '@/lib/firestore';
 import { requireAdmin } from '@/lib/roleGuard';
 import NativeDateField from '@/components/ui/NativeDateField';
 
@@ -37,7 +37,8 @@ export default function SalesPage() {
     if (!authenticated) return;
     setLoading(true);
     const d = new Date(date + 'T00:00:00');
-    getBillsByDate(d).then((b) => { setBills(b); setLoading(false); });
+    // Voided bills (replaced via Reopen & Edit) aren't sales.
+    getBillsByDate(d).then((b) => { setBills(b.filter(isActiveBill)); setLoading(false); });
   }, [date, authenticated]);
 
   const { categoryRows, variantRows, totalQty, totalRevenue } = useMemo(() => {

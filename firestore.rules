@@ -175,15 +175,25 @@ service cloud.firestore {
     }
 
     // ── Bills ─────────────────────────────────────────────────────────────────
-    // Read is public — bills are shared with customers via a WhatsApp link
-    // containing a UUID publicToken. Token validation is done in the app;
-    // Firestore allows the read so the app can perform the check.
-    // POS staff may create bills and delete them when reopening a bill for edit
-    // (reopenBillAsOrder deletes the old bill after copying to pos_open_orders).
+    // Staff-only (Admin, store Manager, active POS staff). Customers never read
+    // this collection — their WhatsApp link opens public_bills/{token} below.
+    // Bills are never deleted by staff: Reopen & Edit marks the old bill
+    // status 'void' (kept for the record). Only an Admin may delete.
     match /bills/{billId} {
-      allow read:           if true;
-      allow create:         if isAdminOrPosStaff();
-      allow update, delete: if isAdminOrPosStaff();
+      allow read, create, update: if isAdminOrPosStaff();
+      allow delete:               if isAdmin();
+    }
+
+    // ── Public bill copies ────────────────────────────────────────────────────
+    // Doc ID = the bill's random 128-bit publicToken, so the link itself is the
+    // key. Anyone may GET one doc by its exact id; nobody may LIST/query the
+    // collection, so tokens can't be discovered. Written by staff in the same
+    // transaction as the bill.
+    match /public_bills/{token} {
+      allow get:            if true;
+      allow list:           if false;
+      allow create, update: if isAdminOrPosStaff();
+      allow delete:         if isAdmin();
     }
 
     // ── Counters ──────────────────────────────────────────────────────────────

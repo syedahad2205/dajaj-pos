@@ -42,6 +42,8 @@ export interface UpdateSalesRequest {
   zomatoSales?: number;
   swiggySales?: number;
   otherIncome?: number;
+  juiceLabRevenue?: number;
+  juiceLabCollected?: number;
   idempotencyKey?: string;
   deviceTime?: string;
 }

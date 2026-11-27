@@ -209,8 +209,17 @@ export async function unmarkPosOrderBilled(id: string): Promise<void> {
   await updateDoc(doc(firestore, 'pos_open_orders', id), { billedAt: null });
 }
 
-/** Recreate a POS open order from a bill so it can be edited and re-billed */
-export async function reopenBillAsOrder(bill: Bill & { docId: string }): Promise<string> {
+/**
+ * Reopen a billed order for editing. The original bill is NOT deleted: it is
+ * marked void (who, when, why) so it stays in the record, drops out of sales
+ * totals, and its customer link shows "cancelled". One transaction, so the
+ * bill is never voided without the new open order existing (or vice versa).
+ */
+export async function reopenBillAsOrder(
+  bill: Bill & { docId: string },
+  reason: string,
+  voidedBy: string,
+): Promise<string> {
   const items: PosCartItem[] = bill.items.map((bi, idx) => ({
     id: `reopened-${idx}-${Date.now()}`,
     sku: bi.sku,
@@ -226,19 +235,33 @@ export async function reopenBillAsOrder(bill: Bill & { docId: string }): Promise
     variantId: '',
   }));
 
-  const ref = await addDoc(collection(firestore, 'pos_open_orders'), {
-    label: bill.customer.name || bill.billNo,
-    items,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    reopenedFromBill: bill.billNo,
+  const orderRef = doc(collection(firestore, 'pos_open_orders'));
+  const billRef = doc(firestore, 'bills', bill.docId);
+  const publicRef = bill.publicToken ? doc(firestore, 'public_bills', bill.publicToken) : null;
+
+  await runTransaction(firestore, async (tx) => {
+    const current = await tx.get(billRef);
+    if (!current.exists()) throw new Error('Bill not found.');
+    if ((current.data() as Bill).status === 'void') throw new Error('This bill was already reopened.');
+    const publicSnap = publicRef ? await tx.get(publicRef) : null;
+
+    tx.set(orderRef, {
+      label: bill.customer.name || bill.billNo,
+      items,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      reopenedFromBill: bill.billNo,
+    });
+    const voidFields = { status: 'void' as const, voidedAt: serverTimestamp(), voidedBy, voidReason: reason };
+    tx.update(billRef, voidFields);
+    if (publicRef && publicSnap?.exists()) tx.update(publicRef, { status: 'void' });
   });
 
-  // Delete the old bill so re-billing won't create a duplicate
-  await deleteDoc(doc(firestore, 'bills', bill.docId));
-
-  return ref.id;
+  return orderRef.id;
 }
+
+/** True for bills that count as sales (not voided by a reopen). */
+export const isActiveBill = (bill: Pick<Bill, 'status'>) => bill.status !== 'void';
 
 export async function deletePosOpenOrder(id: string): Promise<void> {
   await deleteDoc(doc(firestore, 'pos_open_orders', id));
@@ -273,94 +296,83 @@ export interface Bill {
   paymentMode: string;
   cashCollected?: number;
   punchedBy?: string;
-}
-
-export async function getNextBillNumber(): Promise<string> {
-  const counterRef = doc(firestore, 'counters', 'bills');
-  
-  return runTransaction(firestore, async (transaction) => {
-    const counterDoc = await transaction.get(counterRef);
-    
-    if (!counterDoc.exists()) {
-      transaction.set(counterRef, { current: 1 });
-      return 'DAJAJ-000001';
-    }
-    
-    const current = counterDoc.data().current || 0;
-    const next = current + 1;
-    transaction.update(counterRef, { current: next });
-    
-    return `DAJAJ-${String(next).padStart(6, '0')}`;
-  });
+  /** Absent = issued (older bills). "void" = replaced via Reopen & Edit; kept for the record. */
+  status?: 'issued' | 'void';
+  /** India-time day the sale happened (YYYY-MM-DD). Set on bills since the app/POS update. */
+  businessDate?: string;
+  /** Staff app bills: when the bill was made on the device (may predate createdAt if made offline). */
+  deviceCreatedAt?: Timestamp;
+  clientBillId?: string;
+  source?: 'app';
+  voidedAt?: Timestamp;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 /**
- * Generate a cryptographically secure public token
- * Uses crypto.randomUUID() for 128-bit security (UUID v4)
- * Includes collision checking for extra safety
+ * What a customer's WhatsApp link can see: public_bills/{publicToken}. The
+ * full bills collection is staff-only; this copy is fetched by its secret
+ * token (get only, never listed — see firestore.rules) and leaves out
+ * internal fields like who punched the bill.
  */
-async function generatePublicToken(): Promise<string> {
-  let token: string;
-  let exists = true;
-  let attempts = 0;
-  const maxAttempts = 10; // Safety limit
+export type PublicBill = Omit<Bill, 'punchedBy' | 'voidedBy' | 'voidReason' | 'voidedAt'>;
 
-  // Generate token and check for collisions
-  while (exists && attempts < maxAttempts) {
-    // Try to use crypto.randomUUID() first (browser and Node.js 19+)
-    const webCrypto = globalThis.crypto;
-    if (webCrypto && typeof webCrypto.randomUUID === 'function') {
-      token = webCrypto.randomUUID();
-    } else {
-      // Fallback: Generate 32 hex characters (128 bits) using crypto.getRandomValues
-      const array = new Uint8Array(16);
-      if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
-        webCrypto.getRandomValues(array);
-        token = Array.from(array, byte => byte.toString(16).padStart(2, '0')).join('');
-      } else {
-        // Final fallback for Node.js environments without Web Crypto API
-        // This should rarely be needed in modern environments
-        try {
-          const nodeCrypto = await import('crypto');
-          token = nodeCrypto.randomBytes(16).toString('hex');
-        } catch {
-          // Last resort: use Math.random (not cryptographically secure, but better than nothing)
-          // This should never happen in production
-          token = Array.from({ length: 32 }, () => 
-            Math.floor(Math.random() * 16).toString(16)
-          ).join('');
-        }
-      }
-    }
-
-    // Check if token already exists in Firestore
-    const billsRef = collection(firestore, 'bills');
-    const q = query(billsRef, where('publicToken', '==', token));
-    const querySnapshot = await getDocs(q);
-    exists = !querySnapshot.empty;
-    attempts++;
-  }
-
-  if (attempts >= maxAttempts && exists) {
-    throw new Error('Failed to generate unique token after multiple attempts');
-  }
-
-  return token!;
+/** 128-bit random token for the customer's bill link (crypto.randomUUID). */
+function newPublicToken(): string {
+  const webCrypto = globalThis.crypto;
+  if (webCrypto?.randomUUID) return webCrypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  webCrypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function createBill(billData: Omit<Bill, 'billNo' | 'publicToken' | 'createdAt'>): Promise<{ billNo: string; publicToken: string }> {
-  const billNo = await getNextBillNumber();
-  const publicToken = await generatePublicToken();
-  
-  const bill: Omit<Bill, 'billNo' | 'publicToken'> & { billNo: string; publicToken: string } = {
-    ...billData,
-    billNo,
-    publicToken,
-    createdAt: serverTimestamp() as any
-  };
-  
-  const docRef = await addDoc(collection(firestore, 'bills'), bill);
+/**
+ * Issue a bill in ONE transaction: next bill number, the staff bill, the
+ * customer's public copy, and closing the POS open order. Either all of it
+ * happens or none of it does, so a dropped connection can't leave a bill
+ * whose order is still open (and could be billed twice), and two tills can't
+ * get the same number. Fails if the order was already billed or discarded.
+ */
+export async function createBillAndCloseOrder(
+  openOrderId: string,
+  billData: Omit<Bill, 'billNo' | 'publicToken' | 'createdAt' | 'status'>,
+): Promise<{ billNo: string; publicToken: string }> {
+  const counterRef = doc(firestore, 'counters', 'bills');
+  const orderRef = doc(firestore, 'pos_open_orders', openOrderId);
+  const billRef = doc(collection(firestore, 'bills'));
+  const publicToken = newPublicToken();
+  const publicRef = doc(firestore, 'public_bills', publicToken);
+
+  const billNo = await runTransaction(firestore, async (tx) => {
+    const [counterSnap, orderSnap] = await Promise.all([tx.get(counterRef), tx.get(orderRef)]);
+    if (!orderSnap.exists() || orderSnap.data().billedAt) {
+      throw new Error('This order was already billed or removed. Refresh and check Billed Today.');
+    }
+    const next = (counterSnap.exists() ? (counterSnap.data().current as number) || 0 : 0) + 1;
+    const number = `DAJAJ-${String(next).padStart(6, '0')}`;
+
+    const now = new Date();
+    // Business day in India time (same rule as the staff app's offline bills).
+    const businessDate = new Date(now.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const bill = { ...billData, billNo: number, publicToken, status: 'issued' as const, businessDate, createdAt: serverTimestamp() };
+    const publicCopy: Record<string, unknown> = { ...bill };
+    delete publicCopy.punchedBy; // internal — not on the customer's copy
+
+    tx.set(counterRef, { current: next }, { merge: true });
+    tx.set(billRef, bill);
+    tx.set(publicRef, publicCopy);
+    tx.delete(orderRef);
+    return number;
+  });
+
   return { billNo, publicToken };
+}
+
+/** Customer bill link: the public copy, fetched by its secret token. */
+export async function getPublicBill(publicToken: string): Promise<PublicBill | null> {
+  if (!publicToken) return null;
+  const snap = await getDoc(doc(firestore, 'public_bills', publicToken));
+  return snap.exists() ? (snap.data() as PublicBill) : null;
 }
 
 export async function getBillByNumber(billNo: string): Promise<Bill | null> {
@@ -384,7 +396,14 @@ export async function updateBillByNumber(
   const q = query(billsRef, where('billNo', '==', billNo));
   const snapshot = await getDocs(q);
   if (snapshot.empty) throw new Error('Bill not found');
-  await updateDoc(snapshot.docs[0].ref, updates as Record<string, unknown>);
+  const billDoc = snapshot.docs[0];
+  await updateDoc(billDoc.ref, updates as Record<string, unknown>);
+  // Keep the customer's public copy in step (name / payment mode shown on the link).
+  const token = (billDoc.data() as Bill).publicToken;
+  if (token) {
+    const publicRef = doc(firestore, 'public_bills', token);
+    if ((await getDoc(publicRef)).exists()) await updateDoc(publicRef, updates as Record<string, unknown>);
+  }
 }
 
 export async function getBillsByDate(date: Date): Promise<Bill[]> {

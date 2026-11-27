@@ -12,6 +12,7 @@ import { Button } from '@/core/ui/components/Button';
 import { KeyboardDoneBar } from '@/core/ui/components/KeyboardDoneBar';
 import { useCloseDailyClosing } from '@/modules/daily-closing/hooks/useCloseDailyClosing';
 import { waitForSalesSave } from '@/modules/daily-closing/salesPendingSave';
+import { flushStockSave } from '@/modules/daily-closing/stockPendingSave';
 import { getQueueForDate } from '@/core/offline/mutationQueue';
 import { estimatePendingTotals, hasPendingChanges } from '@/modules/daily-closing/preview/estimatePendingTotals';
 import { formatCurrency } from '@/modules/daily-closing/utils/formatUtils';
@@ -47,7 +48,11 @@ export function DailySummarySection({ date, closing, readonly }: Props) {
           // Wait for any in-flight sales save first (mirrors web behavior) so
           // the close can't race ahead of the last sales PATCH.
           onPress: () => {
-            void waitForSalesSave().then(() => closeDailyClosing.mutate(parsedClosingCash));
+            // …and push any stock edits still waiting on the autosave timer.
+            void waitForSalesSave()
+              .then(() => flushStockSave())
+              .then(() => closeDailyClosing.mutate(parsedClosingCash))
+              .catch((e: unknown) => Alert.alert('Could not save stock', e instanceof Error ? e.message : 'Try again.'));
           },
         },
       ],
@@ -70,7 +75,15 @@ export function DailySummarySection({ date, closing, readonly }: Props) {
       <SummaryRow label="Cash Deposits" value={formatCurrency(closing?.depositTotal ?? null)} />
       <SummaryRow label="Total Cash Out" value={formatCurrency(closing?.totalCashOut ?? null)} bold />
       <SummaryRow label="Cash Revenue" value={cashRevenueDisplay} testID="cash-revenue-row" />
-      <SummaryRow label="UPI Sales" value={formatCurrency(closing?.upiSales ?? null)} />
+      {(closing?.juiceLabPending ?? 0) > 0 ? (
+        <>
+          <SummaryRow label="UPI Received" value={formatCurrency(closing?.upiSales ?? null)} />
+          <SummaryRow label="− Juice Lab Pending (paid from UPI)" value={formatCurrency(closing?.juiceLabPending ?? null)} />
+          <SummaryRow label="UPI Sales (ours)" value={formatCurrency(closing?.upiNetSales ?? null)} />
+        </>
+      ) : (
+        <SummaryRow label="UPI Sales" value={formatCurrency(closing?.upiSales ?? null)} />
+      )}
       <SummaryRow label="Zomato Sales" value={formatCurrency(closing?.zomatoSales ?? null)} />
       <SummaryRow label="Swiggy Sales" value={formatCurrency(closing?.swiggySales ?? null)} />
       <SummaryRow label="Other Income" value={formatCurrency(closing?.otherIncome ?? null)} />

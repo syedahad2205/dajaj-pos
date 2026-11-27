@@ -85,6 +85,13 @@ export interface FinanceDailyClosing {
   swiggySales: number;
   otherIncome: number;
 
+  // Juice Lab (sold through our till, not our revenue). Optional: older days lack them.
+  juiceLabRevenue?: number;
+  juiceLabCollected?: number;
+  juiceLabPending?: number;
+  /** UPI Sales minus Juice Lab pending (paid out of UPI) — what's ours. May be negative. */
+  upiNetSales?: number;
+
   closingCash: number | null;
   cashRevenue: number;
   totalRevenue: number;
@@ -158,7 +165,7 @@ export interface FinanceUserPublic {
 // access, resolved via GET /api/mobile/v1/finance/auth/whoami.
 export interface MobileIdentity {
   uid: string;
-  role: 'admin' | 'financeManager';
+  role: 'admin' | 'financeManager' | 'manager';
   fullName: string;
   email: string | null;
 }

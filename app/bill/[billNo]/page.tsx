@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
-import { getBillByNumber, type Bill } from '@/lib/firestore';
+import { getBillByNumber, getPublicBill, type Bill } from '@/lib/firestore';
 import BillPDF from '@/components/BillPDF';
 import { sendBillOnWhatsApp } from '@/lib/whatsapp';
 import { buildUpiPaymentLink } from '@/lib/upi';
@@ -63,36 +63,31 @@ export default function BillPage() {
         return;
       }
 
+      // Customer link (?token=…): read the public copy by its secret token.
+      // The full bills collection is staff-only (firestore.rules).
+      const providedTokenRaw = searchParams?.get('token');
+      if (providedTokenRaw) {
+        const publicBill = await getPublicBill(decodeURIComponent(providedTokenRaw));
+        if (publicBill && publicBill.billNo === billNo) {
+          setBill(publicBill as Bill);
+          return;
+        }
+        if (!authenticated) {
+          setError('Invalid or expired link. Please ask the restaurant to resend your bill.');
+          return;
+        }
+      }
+
+      // Staff (Admin / Manager / POS) can open any bill without a token.
+      if (!authenticated) {
+        setError('Invalid or expired link. Token is required to access this bill.');
+        return;
+      }
       const billData = await getBillByNumber(billNo);
       if (!billData) {
         setError('Bill not found');
         return;
       }
-
-      // If user is authenticated (admin), allow access without token
-      if (authenticated) {
-        setBill(billData);
-        return;
-      }
-
-      // For unauthenticated users, token is required
-      const providedTokenRaw = searchParams?.get('token');
-      
-      if (!providedTokenRaw) {
-        setError('Invalid or expired link. Token is required to access this bill.');
-        return;
-      }
-
-      // Decode token (may be URL-encoded from WhatsApp links)
-      const providedToken = decodeURIComponent(providedTokenRaw);
-
-      // Validate token (compare decoded token with stored token)
-      if (billData.publicToken !== providedToken) {
-        setError('Invalid or expired link. The provided token does not match.');
-        return;
-      }
-
-      // Token is valid, show bill
       setBill(billData);
     } catch (err: any) {
       console.error('Error loading bill FULL:', err);
@@ -157,6 +152,11 @@ export default function BillPage() {
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-sm mx-auto px-4">
         {/* Bill Preview */}
+        {bill.status === 'void' ? (
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-semibold text-red-700">
+            This bill was cancelled and replaced. Please ask the restaurant for your updated bill.
+          </div>
+        ) : null}
         <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
           <div className="text-center mb-4">
             <h1 className="text-2xl font-bold text-gray-800 tracking-wide">DAJAJ</h1>

@@ -14,7 +14,7 @@ const firebaseConfig = {
 };
 
 /** Roles allowed to use the mobile Daily Closing app — mirrors the web gate. */
-export type MobileFinanceRole = "admin" | "financeManager";
+export type MobileFinanceRole = "admin" | "financeManager" | "manager";
 
 /**
  * Result type for verifyFinanceAccessRequest().
@@ -57,6 +57,15 @@ export async function resolveFinanceIdentity(uid: string): Promise<{
     // Absence of `active` means active — same convention as the rules
     if (data?.active !== false) {
       return { role: "financeManager", fullName: data?.name ?? data?.fullName ?? "Finance Manager" };
+    }
+  }
+
+  // Store Manager (managers/{uid}) — Daily Closing + POS. Mirrors isManager().
+  const storeManagerSnap = await db.collection("managers").doc(uid).get();
+  if (storeManagerSnap.exists) {
+    const data = storeManagerSnap.data() as { active?: boolean; name?: string; fullName?: string } | undefined;
+    if (data?.active !== false) {
+      return { role: "manager", fullName: data?.name ?? data?.fullName ?? "Manager" };
     }
   }
 

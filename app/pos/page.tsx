@@ -6,11 +6,11 @@ import { signOut } from 'firebase/auth';
 import { clearAdminBypassSession } from '@/lib/devAuth';
 import { auth } from '@/lib/firebase';
 import {
-  createBill,
+  createBillAndCloseOrder,
   createPosOpenOrder,
   deletePosOpenOrder,
   getNextDailyOrderLabel,
-  markPosOrderBilled,
+  isActiveBill,
   reopenBillAsOrder,
   subscribeToPosOpenOrders,
   subscribeToTodaysBills,
@@ -108,6 +108,11 @@ export default function POSPage() {
   type BillConfirm = { orderId: string; label: string; items: PosCartItem[]; subtotal: number; deliveryCharge: string; discount: string; discountType: DiscountType; paymentMode: PaymentMode; cashCollected: string };
   const [billConfirm, setBillConfirm] = useState<BillConfirm | null>(null);
   const [lastBill, setLastBill] = useState<{ billNo: string; publicToken: string } | null>(null);
+  // Reopen & Edit asks for a reason (the original bill is voided, not deleted).
+  const [reopenTarget, setReopenTarget] = useState<(Bill & { docId: string }) | null>(null);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopening, setReopening] = useState(false);
+  const [reopenError, setReopenError] = useState('');
 
   // UI state
   const [billing, setBilling] = useState(false);
@@ -144,7 +149,8 @@ export default function POSPage() {
   // ── Subscribe to today's bills ───────────────────────────────────────────────
   useEffect(() => {
     if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
-    const unsub = subscribeToTodaysBills(setTodayBills);
+    // Voided bills (replaced via Reopen & Edit) stay in the record but not in this list.
+    const unsub = subscribeToTodaysBills((bills) => setTodayBills(bills.filter(isActiveBill)));
     return unsub;
   }, [authenticated, role]);
 
@@ -187,9 +193,29 @@ export default function POSPage() {
   }, [activeOrderId, flushSync]);
 
   // ── Reopen a billed order for editing ────────────────────────────────────────
-  const handleReopenBill = async (bill: Bill & { docId: string }) => {
-    await flushSync();
-    const newId = await reopenBillAsOrder(bill);
+  const handleReopenBill = (bill: Bill & { docId: string }) => {
+    setReopenTarget(bill);
+    setReopenReason('');
+    setReopenError('');
+  };
+
+  const confirmReopenBill = async () => {
+    const bill = reopenTarget;
+    const reason = reopenReason.trim();
+    if (!bill || !reason) return;
+    setReopening(true);
+    setReopenError('');
+    let newId: string;
+    try {
+      await flushSync();
+      newId = await reopenBillAsOrder(bill, reason, auth.currentUser?.email ?? 'unknown');
+    } catch (e) {
+      setReopenError(e instanceof Error ? e.message : 'Could not reopen this bill.');
+      setReopening(false);
+      return;
+    }
+    setReopening(false);
+    setReopenTarget(null);
     // The new order will appear via the subscription — select it
     const waitForOrder = () => {
       setActiveOrderId(newId);
@@ -333,7 +359,8 @@ export default function POSPage() {
         itemTotal: item.itemTotal,
       }));
 
-      const { billNo, publicToken } = await createBill({
+      // One transaction: bill number + bill + customer copy + closing the open order.
+      const { billNo, publicToken } = await createBillAndCloseOrder(targetId, {
         customer: { name: label.trim() },
         items: billItems,
         subtotal,
@@ -348,10 +375,6 @@ export default function POSPage() {
         punchedBy: auth.currentUser?.email ?? 'unknown',
       });
 
-      // Mark as billed first (safety net in case delete fails)
-      await markPosOrderBilled(targetId);
-      await deletePosOpenOrder(targetId);
-
       if (targetId === activeOrderId) {
         setActiveOrderId(null);
         setLocalItems([]);
@@ -362,7 +385,7 @@ export default function POSPage() {
       setBillConfirm(null);
     } catch (e) {
       console.error('Billing error:', e);
-      alert('Failed to generate bill. Please try again.');
+      alert(e instanceof Error && e.message ? e.message : 'Failed to generate bill. Please try again.');
     } finally {
       setBilling(false);
     }
@@ -1002,6 +1025,49 @@ export default function POSPage() {
         </div>
         );
       })()}
+
+      {/* ── REOPEN BILL (void + edit) ── */}
+      {reopenTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-neutral-900">Reopen bill {reopenTarget.billNo}?</h2>
+              <p className="text-sm text-neutral-500 mt-1">
+                It will be marked void (kept in the record, not in sales) and its items opened as a new order to edit and bill again.
+              </p>
+            </div>
+            <label className="block">
+              <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400">Reason</span>
+              <input
+                autoFocus
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && reopenReason.trim()) void confirmReopenBill(); }}
+                maxLength={200}
+                placeholder="e.g. Customer added an item"
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border-2 border-neutral-200 focus:border-orange-400 focus:outline-none text-sm"
+              />
+            </label>
+            {reopenError ? <p className="text-sm text-red-600">{reopenError}</p> : null}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setReopenTarget(null)}
+                disabled={reopening}
+                className="flex-1 py-2.5 rounded-xl border border-neutral-300 text-sm font-semibold text-neutral-600 hover:bg-neutral-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => void confirmReopenBill()}
+                disabled={reopening || !reopenReason.trim()}
+                className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold disabled:opacity-50"
+              >
+                {reopening ? 'Reopening…' : 'Reopen & Edit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── BILL SUCCESS TOAST ── */}
       {lastBill && (

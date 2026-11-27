@@ -104,9 +104,9 @@ export function LoginScreen({ route }: Props) {
 
         {/* Card */}
         <View style={styles.card}>
-          <Text style={styles.financeLabel}>Finance</Text>
+          <Text style={styles.financeLabel}>Staff</Text>
           <Text style={styles.pageTitle}>Sign In</Text>
-          <Text style={styles.pageDesc}>Use your DAJAJ admin or finance account.</Text>
+          <Text style={styles.pageDesc}>Use your DAJAJ staff account (POS, manager or admin).</Text>
 
           {sessionExpiredMessage && (
             <View style={styles.warningBanner}>
@@ -182,7 +182,7 @@ export function LoginScreen({ route }: Props) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.footer}>Managed by your admin • DAJAJ Finance</Text>
+        <Text style={styles.footer}>Managed by your admin • DAJAJ Staff</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

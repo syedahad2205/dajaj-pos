@@ -127,6 +127,8 @@ function FinanceClosingContent() {
   const [saving, setSaving] = useState(false);
   // Bumped to make the Stock section reload (e.g. after Read from Image applied stock counts).
   const [stockRefreshKey, setStockRefreshKey] = useState(0);
+  // The day's POS bill totals (Admin / Manager only — bills are staff-only).
+  const [posSummary, setPosSummary] = useState<{ billCount: number; voidCount: number; total: number; cash: number; upi: number; card: number; cashOnUpiBills: number } | null>(null);
 
   // Local, instantly-reactive drafts so the summary card updates as the manager types,
   // without waiting on a round trip for every keystroke.
@@ -248,6 +250,12 @@ function FinanceClosingContent() {
       setSalesDraft(loadedSales);
       setClosingCashDraft(c.closingCash !== null ? String(c.closingCash) : "");
       setOpeningCashDraft(String(c.openingCash));
+      // POS totals are a reference card; failures (e.g. Finance Manager can't read bills) just hide it.
+      setPosSummary(null);
+      firebaseAuthedFetch(`/api/finance/closing/${date}/pos-summary`)
+        .then(readJson)
+        .then((p) => setPosSummary(p.summary))
+        .catch(() => setPosSummary(null));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load Daily Closing.");
     } finally {
@@ -829,6 +837,29 @@ function FinanceClosingContent() {
                   </p>
                 ) : null}
               </section>
+
+              {/* POS bills for the day — reference, with one tap to use the POS UPI total */}
+              {posSummary && posSummary.billCount + posSummary.voidCount > 0 ? (
+                <section className="rounded-2xl border border-orange-200 bg-white p-4 shadow-sm sm:p-5">
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-orange-600">From POS bills</p>
+                  <p className="mb-3 text-xs text-slate-400">
+                    {posSummary.billCount} bill{posSummary.billCount === 1 ? "" : "s"} today{posSummary.voidCount ? ` · ${posSummary.voidCount} void (not counted)` : ""}. A cross-check — your counted cash and PhonePe stay the source of truth.
+                  </p>
+                  <SummaryRow label="Cash" value={formatCurrency(posSummary.cash + posSummary.cashOnUpiBills)} />
+                  <SummaryRow label="UPI" value={formatCurrency(posSummary.upi)} />
+                  <SummaryRow label="Card" value={formatCurrency(posSummary.card)} />
+                  <SummaryRow label="Total billed" value={formatCurrency(posSummary.total)} emphasis />
+                  {!locked && posSummary.upi > 0 && Number(salesDraft.upiSales) !== posSummary.upi ? (
+                    <button
+                      type="button"
+                      onClick={() => setSalesDraft((s) => ({ ...s, upiSales: String(posSummary.upi) }))}
+                      className="mt-3 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 hover:bg-orange-100"
+                    >
+                      Use POS UPI ({formatCurrency(posSummary.upi)}) as UPI Sales
+                    </button>
+                  ) : null}
+                </section>
+              ) : null}
 
               {/* Stock + shawarmas → estimated sales vs Total Revenue */}
               <DailyStockSection

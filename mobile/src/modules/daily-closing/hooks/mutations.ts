@@ -219,6 +219,8 @@ export function useUpdateSales(date: string) {
       zomatoSales?: number;
       swiggySales?: number;
       otherIncome?: number;
+      juiceLabRevenue?: number;
+      juiceLabCollected?: number;
     }) => {
       const idToken = await getIdToken();
       await dispatchMutation(
