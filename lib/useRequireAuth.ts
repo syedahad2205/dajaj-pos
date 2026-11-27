@@ -5,176 +5,93 @@ import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { hasAdminBypassSession } from "@/lib/devAuth";
 import { auth } from "@/lib/firebase";
-import { getAdminProfile } from "@/services/adminService";
-import { isActiveManager } from "@/services/managerService";
+import { loadStaffAccess } from "@/lib/staffAccess";
+import { featureForPath, staffHome, staffMayOpen } from "@/lib/featureRoutes";
+import { ALL_PERMISSIONS, can, type Permissions } from "@/shared/features";
 import type { AccessLevel, UserRole } from "@/lib/firebase";
 
-// Every finance/admin/pos page calls useRequireAuth independently, and none
-// of them share a layout — so navigating between, say, Daily Closing and
-// Transactions remounts this hook and, without a cache, re-runs a fresh
-// Firestore read (admins/{uid}, then finance_managers/{uid}, ...) on every
-// single tab switch. That round trip is what "Checking your session…" was
-// waiting on, every time. This is a UI-perf cache only: the actual security
-// boundary is still Firestore Rules on every real read/write, so serving a
-// stale role for the rest of this tab's session (until a hard refresh)
-// cannot grant access to anything the rules wouldn't already allow.
-const roleResolutionCache = new Map<string, UserRole | null>();
-
-/** Where a store Manager lands when they open a Finance page that isn't theirs. */
-export const MANAGER_HOME = "/admin/finance/closing";
-
-export function useRequireAuth(requiredRole?: AccessLevel, options: { allowManager?: boolean } = {}) {
+/**
+ * Page guard for staff pages (Admin, Finance, POS).
+ *
+ * Who may open a page: an Admin always; a staff member if their role gives
+ * read or write on the page's feature (lib/featureRoutes.ts). Anyone else is
+ * signed out and sent to the login page; staff on a page their role doesn't
+ * include are sent to their own first page.
+ *
+ * Returns:
+ *   allowed   — may open this page
+ *   canWrite  — may change things here (false = view-only; pages can hide buttons)
+ *   perms     — the full permissions (for menus / cards)
+ *   role      — "admin" or "manager" (staff)
+ *
+ * The security boundary is still Firestore rules + server checks; this only
+ * decides what the website shows. Access is cached per tab session.
+ */
+export function useRequireAuth(requiredRole?: AccessLevel, _options: { allowManager?: boolean } = {}) {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const [authenticated, setAuthenticated] = useState(false);
   const [role, setRole] = useState<UserRole | null>(null);
+  const [perms, setPerms] = useState<Permissions>({});
+  const [roleName, setRoleName] = useState("");
   const [loading, setLoading] = useState(true);
-  const allowManager = options.allowManager ?? false;
 
   useEffect(() => {
-    // A Manager is let through only on pages that opt in (Daily Closing,
-    // Transactions); any other Finance page sends them to their home page.
-    const grantManagerOnFinancePage = () => {
-      if (!allowManager) {
-        setAuthenticated(false);
-        setRole(null);
-        router.replace(MANAGER_HOME);
-        setLoading(false);
-        return;
-      }
-      setAuthenticated(true);
-      setRole("manager");
-      setLoading(false);
-    };
-
     if ((requiredRole === "admin" || requiredRole === "pos") && hasAdminBypassSession()) {
       setAuthenticated(true);
       setRole("admin");
+      setPerms(ALL_PERMISSIONS);
       setLoading(false);
       return;
     }
+
+    const loginPath = requiredRole === "pos" ? "/pos/login" : requiredRole ? "/admin/login" : "/login";
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setAuthenticated(false);
         setRole(null);
-        const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
-        if (requiredRole === "admin" || requiredRole === "finance") router.push(`/admin/login${next}`);
-        else if (requiredRole === "pos") router.push(`/pos/login`);
-        else router.push(`/login${next}`);
+        const next = pathname && requiredRole !== "pos" ? `?next=${encodeURIComponent(pathname)}` : "";
+        router.push(`${loginPath}${next}`);
         setLoading(false);
         return;
       }
 
-      const cacheKey = `${user.uid}:${requiredRole ?? ""}`;
-      const cachedRole = roleResolutionCache.get(cacheKey);
-
-      if (requiredRole === "finance") {
-        // Only a granted role is ever cached (see roleResolutionCache above),
-        // never a denial, so a cache hit here is always safe to trust.
-        if (cachedRole) {
-          if (cachedRole === "manager") {
-            grantManagerOnFinancePage();
-            return;
-          }
-          setAuthenticated(true);
-          setRole(cachedRole);
-          setLoading(false);
-          return;
-        }
-
-        // Admins can always access Finance too — Finance Manager is a
-        // narrower role layered on top of the same login, not a replacement.
-        const adminProfile = await getAdminProfile(user.uid);
-        if (adminProfile) {
-          roleResolutionCache.set(cacheKey, "admin");
-          setAuthenticated(true);
-          setRole("admin");
-          setLoading(false);
-          return;
-        }
-        // Only two roles exist: Admin (above) and store Manager.
-        if (await isActiveManager(user.uid)) {
-          roleResolutionCache.set(cacheKey, "manager");
-          grantManagerOnFinancePage();
-          return;
-        }
+      const access = await loadStaffAccess(user.uid);
+      if (!access) {
+        // Not an Admin or active staff member.
         setAuthenticated(false);
         setRole(null);
         await signOut(auth);
-        const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
-        router.push(`/admin/login${next}`);
+        router.push(loginPath);
         setLoading(false);
         return;
       }
 
-      if (requiredRole === "pos") {
-        if (cachedRole) {
-          setAuthenticated(true);
-          setRole(cachedRole);
-          setLoading(false);
-          return;
-        }
-
-        // Admins can also access POS
-        const adminProfile = await getAdminProfile(user.uid);
-        if (adminProfile) {
-          roleResolutionCache.set(cacheKey, "admin");
-          setAuthenticated(true);
-          setRole("admin");
-          setLoading(false);
-          return;
-        }
-        // …and so can store Managers (full POS + Bills).
-        if (await isActiveManager(user.uid)) {
-          roleResolutionCache.set(cacheKey, "manager");
-          setAuthenticated(true);
-          setRole("manager");
-          setLoading(false);
-          return;
-        }
-        // Not an Admin or Manager — no POS access (POS-staff role removed).
+      if (access.kind === "staff" && !staffMayOpen(pathname, access.perms)) {
         setAuthenticated(false);
         setRole(null);
-        await signOut(auth);
-        router.push("/pos/login");
+        const home = staffHome(access.perms);
+        if (home === "/admin/login") await signOut(auth);
+        router.replace(home);
         setLoading(false);
         return;
       }
 
-      if (cachedRole) {
-        setAuthenticated(true);
-        setRole(cachedRole);
-        setLoading(false);
-        return;
-      }
-
-      const isAdminRequest = requiredRole === "admin";
-      const adminProfile = isAdminRequest ? await getAdminProfile(user.uid) : null;
-      const nextRole = isAdminRequest ? (adminProfile ? "admin" : null) : null;
-
-      if (!nextRole) {
-        setAuthenticated(false);
-        setRole(null);
-        await signOut(auth);
-        router.push(isAdminRequest ? "/admin/login" : "/login");
-        setLoading(false);
-        return;
-      }
-
-      roleResolutionCache.set(cacheKey, nextRole);
       setAuthenticated(true);
-      setRole(nextRole);
-
-      if (requiredRole && nextRole !== requiredRole) {
-        router.push(nextRole === "admin" ? "/admin" : "/menu");
-      }
-
+      setRole(access.kind === "admin" ? "admin" : "manager");
+      setPerms(access.perms);
+      setRoleName(access.roleName);
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [pathname, requiredRole, router, allowManager]);
+  }, [pathname, requiredRole, router]);
 
-  return { authenticated, loading, role };
+  const feature = featureForPath(pathname);
+  const isAdmin = role === "admin";
+  const allowed = authenticated && (isAdmin || staffMayOpen(pathname, perms));
+  const canWrite = authenticated && (isAdmin || (!!feature && can(perms, feature, "write")));
+
+  return { authenticated, loading, role, allowed, canWrite, perms, roleName, isAdmin };
 }

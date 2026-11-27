@@ -41,7 +41,7 @@ function validateZones(zones: DeliveryZone[]) {
 }
 
 export default function AdminDeliveryPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
   const [settings, setSettings] = useState<DeliverySettings>(getDefaultDeliverySettings());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -82,7 +82,7 @@ export default function AdminDeliveryPage() {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10">Checking your session...</main>;
   }
 
-  if (!authenticated || role !== "admin") {
+  if (!authenticated || !allowed) {
     return null;
   }
 

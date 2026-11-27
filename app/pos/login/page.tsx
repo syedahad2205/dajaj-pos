@@ -6,6 +6,8 @@ import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { getAdminProfile } from '@/services/adminService';
 import { isActiveManager } from '@/services/managerService';
+import { loadStaffAccess } from '@/lib/staffAccess';
+import { staffHome } from '@/lib/featureRoutes';
 
 /**
  * POS sign-in. Only two staff roles exist — Admin and store Manager — and both
@@ -24,12 +26,16 @@ export default function PosLoginPage() {
     setLoading(true);
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      if ((await getAdminProfile(cred.user.uid)) || (await isActiveManager(cred.user.uid))) {
+      if (await getAdminProfile(cred.user.uid)) {
         router.push('/pos');
+        return;
+      } else if (await isActiveManager(cred.user.uid)) {
+        const access = await loadStaffAccess(cred.user.uid);
+        router.push(access ? staffHome(access.perms) : '/pos');
         return;
       }
       await signOut(auth);
-      setError('This account has no POS access. Ask an admin to add you as a Manager.');
+      setError('This account has no POS access. Ask an admin to give you access.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       const badLogin = /user-not-found|invalid-credential|INVALID_LOGIN_CREDENTIALS|invalid-login-credentials|wrong-password/.test(msg);

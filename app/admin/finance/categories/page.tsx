@@ -38,8 +38,8 @@ async function readJson(response: Response) {
 }
 
 export default function FinanceCategoriesPage() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
 
   const [tab, setTab] = useState<"expense" | "income">("expense");
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategoryRow[]>([]);
@@ -104,7 +104,7 @@ export default function FinanceCategoriesPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const handleSeedDefaults = async () => {
     setSaving(true);

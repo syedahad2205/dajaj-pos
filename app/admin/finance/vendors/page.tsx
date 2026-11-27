@@ -37,8 +37,8 @@ async function readJson(response: Response) {
 const emptyForm = { name: "", phone: "", gstNumber: "", address: "", notes: "", defaultExpenseCategoryId: "" };
 
 export default function FinanceVendorsPage() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
 
   const [vendors, setVendors] = useState<VendorRow[]>([]);
   const [categories, setCategories] = useState<ExpenseCategoryOption[]>([]);
@@ -79,7 +79,7 @@ export default function FinanceVendorsPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const openCreateModal = () => {
     setEditing(null);

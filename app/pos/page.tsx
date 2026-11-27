@@ -81,7 +81,7 @@ function timeAgo(ts: unknown): string {
 type PaymentMode = 'Cash' | 'Card' | 'UPI';
 
 export default function POSPage() {
-  const { authenticated, loading, role } = requirePosStaff();
+  const { authenticated, loading, role, allowed } = requirePosStaff();
   const router = useRouter();
 
   // Menu
@@ -125,7 +125,7 @@ export default function POSPage() {
 
   // ── Menu load ────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'manager')) return;
+    if (!authenticated || (!allowed && role !== 'manager')) return;
     let cancelled = false;
     getMenuNodes().then((nodes) => {
       if (cancelled) return;
@@ -141,14 +141,14 @@ export default function POSPage() {
 
   // ── Subscribe to open orders ─────────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'manager')) return;
+    if (!authenticated || (!allowed && role !== 'manager')) return;
     const unsub = subscribeToPosOpenOrders(setOpenOrders);
     return unsub;
   }, [authenticated, role]);
 
   // ── Subscribe to today's bills ───────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'manager')) return;
+    if (!authenticated || (!allowed && role !== 'manager')) return;
     // Voided bills (replaced via Reopen & Edit) stay in the record but not in this list.
     const unsub = subscribeToTodaysBills((bills) => setTodayBills(bills.filter(isActiveBill)));
     return unsub;
@@ -432,7 +432,7 @@ export default function POSPage() {
       </div>
     );
   }
-  if (!authenticated || (role !== 'admin' && role !== 'manager')) return null;
+  if (!authenticated || (!allowed && role !== 'manager')) return null;
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (

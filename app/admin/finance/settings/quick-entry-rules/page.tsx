@@ -26,7 +26,7 @@ async function readJson(response: Response) {
 }
 
 export default function QuickEntryRulesPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
 
   const [rules, setRules] = useState<PayeeRule[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
@@ -55,7 +55,7 @@ export default function QuickEntryRulesPage() {
   };
 
   useEffect(() => {
-    if (!authenticated || role !== "admin") return;
+    if (!authenticated || !allowed) return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authenticated, role]);
@@ -63,7 +63,7 @@ export default function QuickEntryRulesPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const handleSeedDefaults = async () => {
     setSaving(true);

@@ -31,8 +31,8 @@ async function readJson(response: Response) {
 }
 
 export default function FinanceDefaultsPage() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
 
   const [rows, setRows] = useState<FinanceDefaultRow[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
@@ -72,7 +72,7 @@ export default function FinanceDefaultsPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const activeAccounts = accounts.filter((a) => a.status === "active");
 

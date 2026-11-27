@@ -70,8 +70,8 @@ function StatCard({
 }
 
 export default function FinanceDashboardPage() {
-  const { authenticated, loading, role } = requireFinanceAccess();
-  const hasFinanceAccess = authenticated && (role === "admin");
+  const { authenticated, loading, role, allowed } = requireFinanceAccess();
+  const hasFinanceAccess = authenticated && allowed;
   const canQuery = hasFinanceAccess;
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);

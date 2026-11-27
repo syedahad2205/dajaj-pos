@@ -88,7 +88,7 @@ function EditRow({ item, onSaved }: { item: SwiggyItemCategory; onSaved: (update
 
 export default function SwiggyCategoriesPage() {
   const router = useRouter();
-  const { authenticated, loading: authLoading, role } = requireAdmin();
+  const { authenticated, loading: authLoading, role, allowed } = requireAdmin();
 
   const [items, setItems] = useState<SwiggyItemCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,7 +117,7 @@ export default function SwiggyCategoriesPage() {
   if (authLoading) {
     return <main className="min-h-screen bg-neutral-50 px-4 py-10 text-sm text-neutral-400">Checking session…</main>;
   }
-  if (!authenticated || role !== 'admin') return null;
+  if (!authenticated || !allowed) return null;
 
   return (
     <div className="min-h-screen bg-neutral-50 flex flex-col">

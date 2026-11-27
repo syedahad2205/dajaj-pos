@@ -70,8 +70,8 @@ async function readJson(response: Response) {
 }
 
 export default function QuickEntryActivityPage() {
-  const { authenticated, loading, role } = requireFinanceAccess();
-  const hasFinanceAccess = authenticated && (role === "admin");
+  const { authenticated, loading, role, allowed } = requireFinanceAccess();
+  const hasFinanceAccess = authenticated && allowed;
 
   const [logs, setLogs] = useState<ActivityLogRow[]>([]);
   const [fetching, setFetching] = useState(true);

@@ -694,7 +694,7 @@ function flattenTree(nodes: MenuTreeNode[]): MenuTreeNode[] {
 
 export default function StockControlPage() {
   const router = useRouter();
-  const { authenticated, loading: authLoading, role } = useRequireAuth("pos");
+  const { authenticated, loading: authLoading, role, allowed } = useRequireAuth("admin");
   const [hasAccess, setHasAccess] = useState<boolean | null>(null);
   const [menuTree, setMenuTree] = useState<MenuTreeNode[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -715,13 +715,13 @@ export default function StockControlPage() {
 
   useEffect(() => {
     if (authLoading || !authenticated) return;
-    if (role === "admin") {
+    if (allowed) {
       setHasAccess(true);
       return;
     }
     // Stock control is Admin-only (the POS-staff "inventory manager" flag is gone).
     setHasAccess(false);
-  }, [authenticated, authLoading, role]);
+  }, [authenticated, authLoading, allowed]);
 
   useEffect(() => {
     return subscribeToMenuNodes((nodes: MenuNode[]) => {

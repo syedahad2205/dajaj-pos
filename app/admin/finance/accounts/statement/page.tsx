@@ -51,8 +51,8 @@ function firstDayOfThisMonth(): string {
 }
 
 function AccountStatementContent() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
   const searchParams = useSearchParams();
 
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
@@ -93,7 +93,7 @@ function AccountStatementContent() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   return (
     <main className="min-h-screen bg-[#fff8ed] px-4 py-8 text-slate-900">

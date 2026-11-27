@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { requireAdmin } from "@/lib/roleGuard";
+import { staffMayOpen } from "@/lib/featureRoutes";
 
 const adminLinks = [
   {
@@ -26,6 +27,11 @@ const adminLinks = [
   //   description: "View and manage customer orders",
   // },
   {
+    href: "/bills",
+    title: "Bills",
+    description: "Past bills, share or reopen",
+  },
+  {
     href: "/admin/finance/closing",
     title: "Finance",
     description: "Daily Closing — log cash expenses, Pigmi deposits, and sales, then close the books in under 2 minutes",
@@ -46,20 +52,35 @@ const adminLinks = [
     description: "Review direct feedback submitted by customers via QR code packaging",
   },
   {
+    href: "/admin/sales",
+    title: "Sales",
+    description: "Sales by day, item and payment mode",
+  },
+  {
+    href: "/admin/menu-builder",
+    title: "Menu Builder",
+    description: "Categories, items, prices and availability",
+  },
+  {
+    href: "/stock-control",
+    title: "Stock Control",
+    description: "Mark items out of stock",
+  },
+  {
     href: "/admin/staff",
-    title: "Managers & Admins",
-    description: "Give or remove access to the website and the Dajaj Team app",
+    title: "Staff & Roles",
+    description: "Who can sign in, and custom roles with view/edit access per feature",
   },
 ];
 
 export default function AdminDashboardPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, allowed, isAdmin, perms, roleName } = requireAdmin();
 
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10">Checking your session...</main>;
   }
 
-  if (!authenticated || role !== "admin") {
+  if (!authenticated || !allowed) {
     return null;
   }
 
@@ -68,11 +89,13 @@ export default function AdminDashboardPage() {
       <div className="mx-auto max-w-5xl space-y-4">
         <header className="rounded-[28px] border border-orange-200 bg-white p-6 shadow-sm">
           <h1 className="text-3xl font-black">Admin Dashboard</h1>
-          <p className="mt-2 text-sm text-slate-600">Manage store operations from one place.</p>
+          <p className="mt-2 text-sm text-slate-600">
+            {isAdmin ? "Manage store operations from one place." : `Signed in as ${roleName}. These are the areas your role includes.`}
+          </p>
         </header>
 
         <section className="grid gap-4 md:grid-cols-3">
-          {adminLinks.map((link) => (
+          {adminLinks.filter((link) => isAdmin || staffMayOpen(link.href, perms)).map((link) => (
             <Link
               key={link.href}
               href={link.href}

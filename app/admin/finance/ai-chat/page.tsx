@@ -481,7 +481,7 @@ interface PendingImage {
 }
 
 export default function FinanceAiChatPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -512,7 +512,7 @@ export default function FinanceAiChatPage() {
   }, [text]);
 
   useEffect(() => {
-    if (!authenticated || role !== "admin") return;
+    if (!authenticated || !allowed) return;
     Promise.all([
       firebaseAuthedFetch("/api/finance/ai-chat/messages", { headers: NO_GLOBAL_LOADER_HEADERS }).then(readJson),
       firebaseAuthedFetch("/api/finance/expense-categories", { headers: NO_GLOBAL_LOADER_HEADERS }).then(readJson),
@@ -538,7 +538,7 @@ export default function FinanceAiChatPage() {
       <div className="flex h-dvh items-center justify-center bg-[#fff8ed] text-sm text-slate-500">Checking your session…</div>
     );
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const handleFilesChosen = async (files: FileList | null) => {
     if (!files) return;

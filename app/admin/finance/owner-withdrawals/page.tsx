@@ -53,8 +53,8 @@ function isWithdrawable(a: FinanceAccount) {
 }
 
 export default function OwnerWithdrawalsPage() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
 
   const [period, setPeriod] = useState<PeriodKey>("this_month");
   const [custom, setCustom] = useState({ from: todayDateKey(), to: todayDateKey() });

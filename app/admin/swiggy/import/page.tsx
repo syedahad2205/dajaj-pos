@@ -45,7 +45,7 @@ interface ParsedState {
 
 export default function SwiggyImportPage() {
   const router = useRouter();
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep]               = useState<Step>('upload');
@@ -191,7 +191,7 @@ export default function SwiggyImportPage() {
   if (loading) {
     return <main className="min-h-screen bg-neutral-50 px-4 py-10 text-sm text-neutral-400">Checking session…</main>;
   }
-  if (!authenticated || role !== 'admin') return null;
+  if (!authenticated || !allowed) return null;
 
   // ── Render ───────────────────────────────────────────────────────────────
 

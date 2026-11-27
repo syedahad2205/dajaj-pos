@@ -87,12 +87,12 @@ function StaffRow({
 }
 
 export default function AdminPosStaffPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
   const [staffList, setStaffList] = useState<PosStaff[]>([]);
   const [updating, setUpdating] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authenticated || role !== "admin") return;
+    if (!authenticated || !allowed) return;
     const unsub = subscribeToPosStaff(setStaffList);
     return unsub;
   }, [authenticated, role]);
@@ -123,7 +123,7 @@ export default function AdminPosStaffPage() {
     );
   }
 
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const pending = staffList.filter((s) => s.status === "pending");
   const active = staffList.filter((s) => s.status === "active");

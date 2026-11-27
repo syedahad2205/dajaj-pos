@@ -14,7 +14,7 @@ function toDateInputValue(d: Date) {
 
 export default function SalesPage() {
   const router = useRouter();
-  const { authenticated, role } = requireAdmin();
+  const { authenticated, role, allowed } = requireAdmin();
   const [date, setDate] = useState(() => toDateInputValue(new Date()));
   const [bills, setBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ export default function SalesPage() {
     });
   };
 
-  if (!authenticated || role !== 'admin') return null;
+  if (!authenticated || !allowed) return null;
 
   return (
     <div className="min-h-dvh bg-neutral-50 flex flex-col">

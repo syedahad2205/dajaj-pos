@@ -89,8 +89,8 @@ function StatusBadge({ status }: { status: AiStatus }) {
 }
 
 export default function QuickEntryPage() {
-  const { authenticated, loading, role } = requireFinanceAccess();
-  const hasFinanceAccess = authenticated && (role === "admin");
+  const { authenticated, loading, role, allowed } = requireFinanceAccess();
+  const hasFinanceAccess = authenticated && allowed;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [stage, setStage] = useState<Stage>("upload");

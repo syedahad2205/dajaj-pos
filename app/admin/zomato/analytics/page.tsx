@@ -70,7 +70,7 @@ function BarRow({
 
 export default function ZomatoAnalyticsPage() {
   const router = useRouter();
-  const { authenticated, loading: authLoading, role } = requireAdmin();
+  const { authenticated, loading: authLoading, role, allowed } = requireAdmin();
 
   const [imports, setImports]         = useState<ZomatoImport[]>([]);
   const [analytics, setAnalytics]     = useState<AggregatedAnalytics | null>(null);
@@ -140,7 +140,7 @@ export default function ZomatoAnalyticsPage() {
   if (authLoading) {
     return <main className="min-h-screen bg-neutral-50 px-4 py-10 text-sm text-neutral-400">Checking session…</main>;
   }
-  if (!authenticated || role !== 'admin') return null;
+  if (!authenticated || !allowed) return null;
 
   // ── Empty state ───────────────────────────────────────────────────────────
 

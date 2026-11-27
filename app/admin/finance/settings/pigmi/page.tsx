@@ -34,8 +34,8 @@ function pigmiTotalFor(closing: DailyClosingRow): number {
 }
 
 export default function PigmiSettingsPage() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
 
   const [rows, setRows] = useState<PigmiDayTotal[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -61,7 +61,7 @@ export default function PigmiSettingsPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const totalAllTime = rows.reduce((sum, r) => sum + r.amount, 0);
   const now = new Date();

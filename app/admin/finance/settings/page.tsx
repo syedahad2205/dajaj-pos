@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { requireAdmin } from "@/lib/roleGuard";
+import { staffMayOpen } from "@/lib/featureRoutes";
 import FinanceNav from "@/components/finance/FinanceNav";
 
 const links = [
@@ -10,7 +11,7 @@ const links = [
   { href: "/admin/finance/settings/defaults", title: "Finance Defaults", description: "Configure where Daily Closing and automatic financial events are posted. Changing these settings only affects future transactions." },
   { href: "/admin/finance/settings/pigmi", title: "Pigmi Settings", description: "Track total Pigmi deposits collected over time." },
   { href: "/admin/finance/settings/locks", title: "Lock Settings", description: "See which days are locked and reopen a day if it needs correcting." },
-  { href: "/admin/finance/settings/users", title: "Finance Users", description: "Create logins for the Daily Closing mobile app — cashiers and managers, separate from DAJAJ Admin accounts." },
+  { href: "/admin/staff", title: "Staff & Roles", description: "Who can sign in, and custom roles with view/edit access per feature (Admin only)." },
   { href: "/admin/finance/vendors", title: "Vendors", description: "Supplier records and purchase history — vendor tagging on Transactions is planned for a later phase." },
   { href: "/admin/finance/settings/audit-log", title: "Audit Log", description: "Every finance change, from every account — Admin and Finance Manager. Who did what, when, and the before/after values." },
   { href: "/admin/finance/settings/backup", title: "Backup & Restore", description: "Download every finance record — accounts, opening balances, all transactions and Daily Closings — as one spreadsheet, and restore from it if anything goes wrong." },
@@ -18,11 +19,11 @@ const links = [
 ];
 
 export default function FinanceSettingsPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, allowed, isAdmin, perms } = requireAdmin();
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   return (
     <main className="min-h-screen bg-[#fff8ed] px-4 py-8 text-slate-900">
@@ -37,7 +38,7 @@ export default function FinanceSettingsPage() {
         </header>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {links.map((link) => (
+          {links.filter((link) => isAdmin || staffMayOpen(link.href, perms)).map((link) => (
             <Link key={link.href} href={link.href} className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
               <h2 className="text-lg font-black text-slate-900">{link.title}</h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">{link.description}</p>

@@ -1,5 +1,7 @@
 "use client";
 
+import { can } from "@/shared/features";
+
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { requireFinanceAccess } from "@/lib/roleGuard";
@@ -63,8 +65,8 @@ function TypeBadge({ type }: { type: RowType }) {
 }
 
 function FinanceTransactionsContent() {
-  const { authenticated, loading, role } = requireFinanceAccess({ allowManager: true });
-  const hasFinanceAccess = authenticated && (role === "admin" || role === "manager");
+  const { authenticated, loading, role, allowed, perms } = requireFinanceAccess({ allowManager: true });
+  const hasFinanceAccess = authenticated && allowed;
   const canQuery = hasFinanceAccess;
   const searchParams = useSearchParams();
 
@@ -572,7 +574,7 @@ function FinanceTransactionsContent() {
                       </td>
                       <td className="px-4 py-3 text-slate-500">{t.remarks || "—"}</td>
                       <td className="px-4 py-3 text-right">
-                        {t.status === "posted" && !t.id.startsWith("optimistic-") && (t.type !== "owner_withdrawal" || role === "admin") ? (
+                        {t.status === "posted" && !t.id.startsWith("optimistic-") && (t.type !== "owner_withdrawal" || can(perms, "ownerWithdrawals", "write")) ? (
                           <button
                             type="button"
                             disabled={voidBusyId === t.id}

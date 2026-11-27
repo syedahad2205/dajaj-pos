@@ -711,7 +711,7 @@ function NodeRow({
 }
 
 export default function AdminMenuBuilderPage() {
-  const { authenticated, loading: authLoading, role } = requireAdmin();
+  const { authenticated, loading: authLoading, role, allowed } = requireAdmin();
   const [nodes, setNodes] = useState<MenuNode[]>([]);
   const [expandedByDepth, setExpandedByDepth] = useState<Record<number, string | undefined>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1058,7 +1058,7 @@ export default function AdminMenuBuilderPage() {
     );
   }
 
-  if (!authenticated || role !== "admin") {
+  if (!authenticated || !allowed) {
     return null;
   }
 

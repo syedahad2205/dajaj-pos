@@ -24,7 +24,7 @@ function hasChanges(diff: CollectionDiff, mirror: boolean) {
 }
 
 export default function FinanceBackupPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
 
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -43,7 +43,7 @@ export default function FinanceBackupPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const exportedBy = auth.currentUser?.email ?? "Admin";
 

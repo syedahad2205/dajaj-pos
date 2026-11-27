@@ -62,7 +62,7 @@ async function readJson(response: Response) {
 }
 
 export default function FinanceAccountsPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
 
   const [accounts, setAccounts] = useState<FinanceAccountRow[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -80,7 +80,7 @@ export default function FinanceAccountsPage() {
 
   const [form, setForm] = useState({ name: "", type: "cash" as AccountType, openingBalance: "0", description: "" });
 
-  const canQuery = authenticated && role === "admin";
+  const canQuery = authenticated && allowed;
 
   const load = async () => {
     setFetching(true);
@@ -105,7 +105,7 @@ export default function FinanceAccountsPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const openCreateModal = () => {
     setEditing(null);

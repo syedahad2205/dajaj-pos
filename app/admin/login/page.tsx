@@ -8,7 +8,8 @@ import { isAdminBypassAllowed } from "@/lib/devAuthShared";
 import { auth } from "@/lib/firebase";
 import { getAdminProfile, syncAdminProfile } from "@/services/adminService";
 import { isActiveManager } from "@/services/managerService";
-import { MANAGER_HOME } from "@/lib/useRequireAuth";
+import { loadStaffAccess } from "@/lib/staffAccess";
+import { staffHome } from "@/lib/featureRoutes";
 
 function AdminLoginContent() {
   const [email, setEmail] = useState("");
@@ -34,8 +35,11 @@ function AdminLoginContent() {
       const adminProfile = await getAdminProfile(uid);
       if (adminProfile) return resolveRedirect("/admin");
 
-      // Store Manager: Daily Closing, Transactions, POS, Bills.
-      if (await isActiveManager(uid)) return resolveRedirect(MANAGER_HOME);
+      // Staff: the first page their role opens.
+      if (await isActiveManager(uid)) {
+        const access = await loadStaffAccess(uid);
+        return access ? resolveRedirect(staffHome(access.perms)) : null;
+      }
 
       return null;
     },

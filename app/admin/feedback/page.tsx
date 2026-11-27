@@ -32,7 +32,7 @@ function formatDate(value: unknown): string {
 }
 
 export default function AdminFeedbackPage() {
-  const { authenticated, loading: authLoading, role } = requireAdmin();
+  const { authenticated, loading: authLoading, role, allowed } = requireAdmin();
 
   const [records, setRecords] = useState<FeedbackRecord[]>([]);
   const [fetching, setFetching] = useState(false);
@@ -42,7 +42,7 @@ export default function AdminFeedbackPage() {
   const [actionId, setActionId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authenticated || role !== "admin") return;
+    if (!authenticated || !allowed) return;
 
     setFetching(true);
     getAllFeedback()
@@ -59,7 +59,7 @@ export default function AdminFeedbackPage() {
     );
   }
 
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   // ── Filter + search ────────────────────────────────────────────────────────
 

@@ -28,7 +28,7 @@ function formatDate(value: unknown) {
 }
 
 export default function AdminOrdersPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [riders, setRiders] = useState<RiderProfile[]>([]);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!authenticated || role !== "admin") {
+    if (!authenticated || !allowed) {
       return;
     }
 
@@ -64,7 +64,7 @@ export default function AdminOrdersPage() {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10">Checking your session...</main>;
   }
 
-  if (!authenticated || role !== "admin") {
+  if (!authenticated || !allowed) {
     return null;
   }
 

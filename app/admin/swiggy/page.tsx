@@ -43,13 +43,13 @@ const actions = [
 
 export default function SwiggyHubPage() {
   const router = useRouter();
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
 
   if (loading) {
     return <main className="min-h-screen bg-neutral-50 px-4 py-10 text-sm text-neutral-400">Checking session…</main>;
   }
 
-  if (!authenticated || role !== 'admin') return null;
+  if (!authenticated || !allowed) return null;
 
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-8 text-slate-900">

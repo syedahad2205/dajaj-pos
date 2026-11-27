@@ -268,8 +268,8 @@ function BarRow({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FinanceReportsPage() {
-  const { authenticated, loading, role } = requireFinanceAccess();
-  const hasFinanceAccess = authenticated && (role === "admin");
+  const { authenticated, loading, role, allowed } = requireFinanceAccess();
+  const hasFinanceAccess = authenticated && allowed;
   const canQuery = hasFinanceAccess;
 
   const [dateFrom, setDateFrom] = useState(firstDayOfThisMonth());

@@ -23,7 +23,7 @@ function formatDate(value: unknown) {
 }
 
 export default function AdminRidersPage() {
-  const { authenticated, loading, role } = requireAdmin();
+  const { authenticated, loading, role, allowed } = requireAdmin();
   const [riders, setRiders] = useState<RiderProfile[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [form, setForm] = useState<RiderInput>(emptyForm);
@@ -34,7 +34,7 @@ export default function AdminRidersPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
 
   const refreshData = useCallback(async () => {
-    if (!authenticated || role !== "admin") {
+    if (!authenticated || !allowed) {
       setRiders([]);
       setOrders([]);
       setLoadingData(false);
@@ -75,7 +75,7 @@ export default function AdminRidersPage() {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10">Checking your session...</main>;
   }
 
-  if (!authenticated || role !== "admin") {
+  if (!authenticated || !allowed) {
     return null;
   }
 

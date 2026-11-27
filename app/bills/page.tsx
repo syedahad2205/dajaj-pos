@@ -41,8 +41,8 @@ type EditState = { billNo: string; customerName: string; paymentMode: string };
 export default function BillsHistoryPage() {
   // Past Bills (view, edit, day report) is Admin + store Manager only.
   // POS staff resolve through the same guard but are sent back to the POS.
-  const { authenticated, loading, role } = requirePosStaff();
-  const canManageBills = authenticated && (role === 'admin' || role === 'manager');
+  const { authenticated, loading, role, allowed, canWrite } = requirePosStaff();
+  const canManageBills = authenticated && canWrite;
   const router = useRouter();
 
   useEffect(() => {

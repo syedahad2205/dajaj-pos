@@ -62,8 +62,8 @@ function firstDayOfThisMonth(): string {
 }
 
 function PassbookContent() {
-  const { authenticated, loading, role } = requireFinanceAccess();
-  const hasFinanceAccess = authenticated && (role === "admin");
+  const { authenticated, loading, role, allowed } = requireFinanceAccess();
+  const hasFinanceAccess = authenticated && allowed;
   const searchParams = useSearchParams();
   const today = todayDateKey();
 

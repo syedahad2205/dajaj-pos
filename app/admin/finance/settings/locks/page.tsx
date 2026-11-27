@@ -32,8 +32,8 @@ function firstDayOfThisMonth(): string {
 }
 
 export default function LockSettingsPage() {
-  const { authenticated, loading, role } = requireAdmin();
-  const canQuery = authenticated && role === "admin";
+  const { authenticated, loading, role, allowed } = requireAdmin();
+  const canQuery = authenticated && allowed;
 
   const [dateFrom, setDateFrom] = useState(firstDayOfThisMonth());
   const [dateTo, setDateTo] = useState(todayDateKey());
@@ -67,7 +67,7 @@ export default function LockSettingsPage() {
   if (loading) {
     return <main className="min-h-screen bg-[#fff8ed] px-4 py-10 text-slate-900">Checking your session…</main>;
   }
-  if (!authenticated || role !== "admin") return null;
+  if (!authenticated || !allowed) return null;
 
   const needsBackfill = rows.filter((r) => r.needsBackfill);
 
