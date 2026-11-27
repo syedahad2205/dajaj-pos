@@ -82,3 +82,7 @@ Server helpers for routes: `withMobilePos` / `withMobileAdmin` (`lib/mobilePosRo
 
 - **Web:** push to `main` → Vercel deploys dajaj.in. Firestore rules: `npx firebase-tools deploy --only firestore:rules --project dajaj-pos` (only after the code using them is live).
 - **iOS app (TestFlight):** `~/dajaj-build/release.sh` on the release Mac (signing + upload, no prompts).
+
+## Build notes (iOS)
+
+The project folder name has a space ("dajaj pos"), which React Native 0.75's build scripts don't quote. `mobile/patches/react-native+0.75.4.patch` fixes the four scripts and is re-applied automatically after every `npm install` (`postinstall: patch-package`). Release builds run from the space-free link `/Users/syed/dajaj-pos` (see `~/dajaj-build/release.sh`).
