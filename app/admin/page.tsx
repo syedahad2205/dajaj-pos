@@ -45,6 +45,11 @@ const adminLinks = [
     title: "Customer Feedback",
     description: "Review direct feedback submitted by customers via QR code packaging",
   },
+  {
+    href: "/admin/staff",
+    title: "Managers & Admins",
+    description: "Give or remove access to the website and the Dajaj Team app",
+  },
 ];
 
 export default function AdminDashboardPage() {
