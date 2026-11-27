@@ -29,28 +29,41 @@ dajaj pos/
 
 | File | What |
 |---|---|
-| `shared/roles.ts` | The two staff roles (**admin**, **manager**) and which areas each may use. |
+| `shared/features.ts` | **The feature catalog** for custom roles: every feature, View/Edit, `can()`, the Manager preset. |
+| `shared/roles.ts` | Admin vs staff (`admin` / `manager`). |
 | `shared/money.ts` | `roundCurrency` — every ₹ amount is 2 decimals. |
 | `shared/dates.ts` | Business days are **India dates** (`istDateKey`, `shiftDateKey`). |
 | `shared/pos/billTotals.ts` | Subtotal, delivery, discount (₹ or %), grand total, line totals. |
 | `shared/finance/stock.ts` | Daily Closing stock & shawarma types and the estimated-sales maths. |
 | `shared/pos/salesSummary.ts` | Item sales by category/variant for a set of bills. |
 | `shared/platforms/zomatoCsv.ts`, `swiggyCsv.ts` | Parsing the Zomato / Swiggy report CSVs. |
-| `shared/staff.ts` | The Admin/Manager list shape. |
+| `shared/staff.ts` | The staff list shape (with each person's role). |
 
 Web imports it as `@/shared/...`; the app as `@shared/...` (wired in `mobile/babel.config.js`, `mobile/metro.config.js`, `mobile/tsconfig.json`).
 
 **When you add logic that both apps need, put it in `shared/` — never copy it.**
 
-## Roles
+## Roles and permissions
 
-Only two staff roles exist:
+- **Admin** (`admins/{uid}`) — everything, always. The only one who manages staff and roles.
+- **Staff** (`managers/{uid}`, with `roleId`) — what they can use comes from their **custom role**
+  (`staff_roles/{roleId}`), edited on **Staff & Roles** (web `/admin/staff`, app Admin → Staff & roles).
 
-- **Admin** — everything (web admin, and the app's Admin tab).
-- **Manager** — POS, Bills, Daily Closing (and Transactions on the web).
+A role lists, per feature, which access it gives: `perms: { pos: ['read','write'], bills: ['read'], … }`.
+**read** = open it and see the data, **write** = add/change/delete. The feature list lives in
+`shared/features.ts`; a staff member without `roleId` gets the ready-made **Manager** role.
 
-Roles are records in Firestore: `admins/{uid}` and `managers/{uid}`. Checked in three places, all mirroring `shared/roles.ts`:
-web pages (`lib/useRequireAuth.ts`), the API (`lib/mobileStaffAuth.ts`, `lib/mobileFinanceAuth.ts`) and `firestore.rules` (`isAdmin()`, `isManager()`).
+Checked in four places, all from the same keys:
+
+| Where | How |
+|---|---|
+| Firestore | `firestore.rules` → `can(feature, access)` reads the person's role doc |
+| API routes | `withMobileFeature` / `withFeature` (`lib/mobilePosRoute.ts`, `lib/staffApiRoute.ts`), `requireFeatureCaller` (`lib/financeRouteAuth.ts`) — via `services/roleService.ts → getStaffAccess` |
+| Website | page guard `lib/useRequireAuth.ts` + route map `lib/featureRoutes.ts` (which page = which feature); view-only note in `FinanceNav` |
+| App | `whoami` returns `perms`; `mobile/src/core/auth/permissions.ts` (`useCan`, `usePermission`); tabs and Admin hub filter by it |
+
+**Adding a feature:** add it to `shared/features.ts`, map its web page in `lib/featureRoutes.ts`, set `feature` on its app module in
+`mobile/src/modules/admin/registry.ts`, check it in its API route, and add `can('<key>', …)` to the collections it uses in `firestore.rules`.
 
 Retired roles (POS staff, finance manager, Daily Closing cashier) are switched off in `lib/features.ts` and the rules; their old records stay for history.
 
@@ -62,11 +75,11 @@ Retired roles (POS staff, finance manager, Daily Closing cashier) are switched o
 
 1. Calculations → `shared/<area>/…` (pure).
 2. Firestore reads/writes → `services/<area>Service.ts`.
-3. API → `app/api/mobile/v1/<area>/route.ts` using `verifyMobileStaffRequest(request, ["admin"])`.
+3. API → `app/api/mobile/v1/<area>/route.ts` using `withMobileFeature(request, [["<feature>", "read"]], …)` (write for changes). Add the feature to `shared/features.ts` first (see Roles).
 4. Web page and app screen both call that API and import from `shared/`.
 5. App: call it with `serverApi()` (`mobile/src/core/api/serverApi.ts`), declare the response fields the screen reads next to it (e.g. `modules/admin/finance/api.ts`), build the screen from `modules/admin/ui.tsx`, and register it in `mobile/src/modules/admin/registry.ts` — it then appears in the Admin tab.
 
-Server helpers for routes: `withMobilePos` / `withMobileAdmin` (`lib/mobilePosRoute.ts`, run as the caller so Firestore rules apply) and `withAdmin` (`lib/staffApiRoute.ts`, Firebase Admin — for things like creating sign-in accounts). Data functions that both the website and a server route use take an optional `db` argument (e.g. `lib/menu-builder.ts`, `services/stockService.ts`).
+Server helpers for routes: `withMobileFeature` (`lib/mobilePosRoute.ts`, checks the role's feature and runs as the caller so Firestore rules apply), `withFeature` / `withAdmin` (`lib/staffApiRoute.ts`, Firebase Admin — `withAdmin` for staff & roles only). Data functions that both the website and a server route use take an optional `db` argument (e.g. `lib/menu-builder.ts`, `services/stockService.ts`).
 
 ## The app's Admin tab
 
