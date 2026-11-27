@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/firebaseAdmin";
 import { STAFF_ROLES } from "@/shared/roles";
+import { can, type Access, type FeatureKey, type Permissions } from "@/shared/features";
 import { extractBearerToken, resolveFinanceIdentity, type MobileFinanceRole } from "@/lib/mobileFinanceAuth";
 
 /**
@@ -8,9 +9,10 @@ import { extractBearerToken, resolveFinanceIdentity, type MobileFinanceRole } fr
  * Finance routes use verifyFinanceAccessRequest; POS
  * routes and whoami use verifyMobileStaffRequest with the roles they allow.
  *
- *   admin   — everything (incl. the admin area of the app)
- *   manager — POS, Bills, Daily Closing
- * These are the only two staff roles.
+ *   admin   — everything (incl. managing roles and staff)
+ *   manager — a staff member; what they can use comes from their custom role
+ *             (perms, shared/features.ts). Routes check a feature with
+ *             verifyStaffFeature / withMobileFeature.
  */
 export type MobileStaffRole = MobileFinanceRole;
 
@@ -19,11 +21,11 @@ export const ALL_STAFF_ROLES: MobileStaffRole[] = [...STAFF_ROLES];
 export const ADMIN_ONLY: MobileStaffRole[] = ["admin"];
 
 export type StaffVerifyResult =
-  | { ok: true; uid: string; fullName: string; role: MobileStaffRole; email: string | null }
+  | { ok: true; uid: string; fullName: string; role: MobileStaffRole; roleName: string; perms: Permissions; email: string | null }
   | { ok: false; response: NextResponse };
 
-/** Admin or store Manager — the only staff roles. */
-export async function resolveStaffIdentity(uid: string): Promise<{ role: MobileStaffRole; fullName: string } | null> {
+/** Admin, or a staff member and their role's permissions. */
+export async function resolveStaffIdentity(uid: string) {
   return resolveFinanceIdentity(uid);
 }
 
@@ -47,8 +49,19 @@ export async function verifyMobileStaffRequest(request: Request, allowed: Mobile
     const identity = await resolveStaffIdentity(decoded.uid);
     if (!identity) return deny(403, "Forbidden: This account does not have staff access.");
     if (!allowed.includes(identity.role)) return deny(403, "Forbidden: Your role can't use this part of the app.");
-    return { ok: true, uid: decoded.uid, fullName: identity.fullName, role: identity.role, email: decoded.email ?? null };
+    return { ok: true, uid: decoded.uid, fullName: identity.fullName, role: identity.role, roleName: identity.roleName, perms: identity.perms, email: decoded.email ?? null };
   } catch {
     return deny(403, "Forbidden: Could not verify staff access.");
   }
+}
+
+/** Any of these (feature, access) pairs is enough. */
+export type FeatureNeed = ReadonlyArray<readonly [FeatureKey, Access]>;
+
+/** Signed-in staff whose role allows at least one of `need`. */
+export async function verifyStaffFeature(request: Request, need: FeatureNeed): Promise<StaffVerifyResult> {
+  const verified = await verifyMobileStaffRequest(request, ALL_STAFF_ROLES);
+  if (!verified.ok) return verified;
+  if (!need.some(([f, a]) => can(verified.perms, f, a))) return deny(403, "Forbidden: Your role doesn't include this.");
+  return verified;
 }

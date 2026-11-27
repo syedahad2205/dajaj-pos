@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { setFinanceAccountStatus, updateFinanceAccount } from "@/services/financeAccountsService";
 
@@ -13,7 +13,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const body = await request.json();
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "accounts", "write");
       if (body?.status) {
         await setFinanceAccountStatus(params.id, body.status, userId, userEmail ?? "Unknown", firestore);
       } else {

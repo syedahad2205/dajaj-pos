@@ -1,4 +1,4 @@
-import { withMobileAdmin } from "@/lib/mobilePosRoute";
+import { withMobileFeature } from "@/lib/mobilePosRoute";
 import { deleteMenuNodeTree, getMenuNodes, toggleMenuNodeAvailability, updateMenuNode, updateMenuNodePrice } from "@/lib/menu-builder";
 
 export const dynamic = "force-dynamic";
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 /** PATCH { price?, isAvailable?, name? } — change one menu entry. */
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const body = (await request.json()) as { price?: number; isAvailable?: boolean; name?: string };
-  return withMobileAdmin(request, async ({ firestore }) => {
+  return withMobileFeature(request, [["menu", "write"]], async ({ firestore }) => {
     if (typeof body.price === "number") {
       if (!(body.price >= 0)) throw new Error("Price can't be negative.");
       await updateMenuNodePrice(params.id, body.price, firestore);
@@ -19,7 +19,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
 /** DELETE — remove an entry and everything under it. */
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
-  return withMobileAdmin(request, async ({ firestore }) => {
+  return withMobileFeature(request, [["menu", "write"]], async ({ firestore }) => {
     await deleteMenuNodeTree(await getMenuNodes(firestore), params.id, firestore);
     return {};
   });

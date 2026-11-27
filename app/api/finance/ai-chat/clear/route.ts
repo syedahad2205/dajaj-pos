@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { clearFinanceAiChatHistory } from "@/services/financeAiChatService";
 
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "aiAssistant", "read");
       await clearFinanceAiChatHistory(userId, userEmail ?? "Admin", firestore, body.branchId);
       return NextResponse.json({ success: true });
     } finally {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { createFinanceAccount, getFinanceAccounts, seedDefaultFinanceAccounts } from "@/services/financeAccountsService";
 
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "accounts", "write");
       if (body?.seedDefaults) {
         const created = await seedDefaultFinanceAccounts(userId, userEmail ?? "Unknown", undefined, firestore);
         return NextResponse.json({ success: true, created });

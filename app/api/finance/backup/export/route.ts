@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { collection as fsCollection, documentId, getDocs, limit as fsLimit, orderBy, query, startAfter } from "firebase/firestore";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { assertBackupCollection, toWire } from "@/lib/financeBackupServer";
 import type { WireData, WireDoc } from "@/lib/financeBackup";
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
     const { cleanup, firestore, userId } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "backup", "read");
       const constraints = [orderBy(documentId()), ...(after ? [startAfter(after)] : []), fsLimit(limit)];
       const snapshot = await getDocs(query(fsCollection(firestore, collection), ...constraints));
 

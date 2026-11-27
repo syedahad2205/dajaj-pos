@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { createPayeeRule, getPayeeRules, seedDefaultPayeeRules } from "@/services/quickEntryPayeeRulesService";
 
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "quickEntryRules", "write");
 
       if (body?.seedDefaults) {
         await seedDefaultPayeeRules(userId, userEmail ?? "Admin", firestore);

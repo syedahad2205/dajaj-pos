@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
 import { financeErrorResponse } from "@/lib/financeApiError";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { callerCan, requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { toDateKey, roundCurrency, DEFAULT_BRANCH_ID, isPnlCashDrawerAccount, pnlLedgerTransactions, type FinanceDailyClosing } from "@/lib/finance";
 import { buildPlatformDayInfo, lookupPlatformDayInfo } from "@/lib/platformRevenue";
 import { getDailyClosingsForRange } from "@/services/financeClosingService";
@@ -54,6 +54,10 @@ export async function GET(request: Request) {
   try {
     const { cleanup, firestore, userId } = await getAuthenticatedFirestoreForRequest(request);
     try {
+      // P&L is shown on Reports and on Owner withdrawals.
+      if (!(await callerCan(userId, "reports", "read")) && !(await callerCan(userId, "ownerWithdrawals", "read"))) {
+        await requireFeatureCaller(userId, "reports", "read");
+      }
       const url = new URL(request.url);
       const today = toDateKey();
       const dateFrom = url.searchParams.get("dateFrom") ?? today;
@@ -268,8 +272,8 @@ export async function GET(request: Request) {
           closingDeposits,
           juiceLab,
           stockEstimate,
-          // Owner payouts are Admin-only information.
-          ...((await requireAdminCaller(firestore, userId).then(() => true, () => false)) ? { ownerWithdrawals, retainedProfit } : {}),
+          // Owner payouts only for roles that can see Owner withdrawals.
+          ...((await callerCan(userId, "ownerWithdrawals", "read")) ? { ownerWithdrawals, retainedProfit } : {}),
         },
         accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, currentBalance: a.currentBalance })),
       });

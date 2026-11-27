@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { getStockPricingConfig, saveStockPricingConfig } from "@/services/financeClosingService";
 
@@ -26,7 +26,7 @@ export async function PUT(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "defaults", "write");
       const config = await saveStockPricingConfig(body, userId, userEmail ?? "Unknown", firestore);
       return NextResponse.json({ success: true, config });
     } finally {

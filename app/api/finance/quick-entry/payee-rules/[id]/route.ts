@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { updatePayeeRule } from "@/services/quickEntryPayeeRulesService";
 
@@ -11,7 +11,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const body = await request.json();
     const { cleanup, firestore, userId } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "quickEntryRules", "write");
       await updatePayeeRule(
         params.id,
         {

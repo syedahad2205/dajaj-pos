@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { reconcileAccountBalance } from "@/services/financeTransactionsService";
 
@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     const body = await request.json().catch(() => ({}));
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "accounts", "write");
       const result = await reconcileAccountBalance(params.id, userId, userEmail ?? "Unknown", Boolean(body?.apply), firestore);
       return NextResponse.json({ success: true, result });
     } finally {

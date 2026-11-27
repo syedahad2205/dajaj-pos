@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getStaffAccess } from "@/services/roleService";
+import type { Permissions } from "@/shared/features";
 import { deleteApp, initializeServerApp } from "firebase/app";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
@@ -43,25 +45,14 @@ export type VerifyResult =
 export async function resolveFinanceIdentity(uid: string): Promise<{
   role: MobileFinanceRole;
   fullName: string;
+  roleName: string;
+  perms: Permissions;
 } | null> {
-  const db = getAdminFirestore();
-
-  const adminSnap = await db.collection("admins").doc(uid).get();
-  if (adminSnap.exists) {
-    const data = adminSnap.data() as { name?: string; fullName?: string } | undefined;
-    return { role: "admin", fullName: data?.name ?? data?.fullName ?? "Admin" };
-  }
-
-  // Store Manager (managers/{uid}) — Daily Closing + POS. Mirrors isManager().
-  const storeManagerSnap = await db.collection("managers").doc(uid).get();
-  if (storeManagerSnap.exists) {
-    const data = storeManagerSnap.data() as { active?: boolean; name?: string; fullName?: string } | undefined;
-    if (data?.active !== false) {
-      return { role: "manager", fullName: data?.name ?? data?.fullName ?? "Manager" };
-    }
-  }
-
-  return null;
+  // Admin (everything) or a staff member with a custom role. Mirrors the
+  // Firestore rules' isAdmin() / isManager() + can().
+  const access = await getStaffAccess(uid);
+  if (!access) return null;
+  return { role: access.kind === "admin" ? "admin" : "manager", fullName: access.fullName, roleName: access.roleName, perms: access.perms };
 }
 
 /**

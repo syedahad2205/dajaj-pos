@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
 import { financeErrorResponse } from "@/lib/financeApiError";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller, callerCan } from "@/lib/financeRouteAuth";
 import { getFinanceDashboardSummary } from "@/services/financeDashboardService";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +10,12 @@ export async function GET(request: Request) {
   try {
     const { cleanup, firestore, userId } = await getAuthenticatedFirestoreForRequest(request);
     try {
+      await requireFeatureCaller(userId, "financeDashboard", "read");
       const [summary, isAdmin] = await Promise.all([
         getFinanceDashboardSummary(firestore),
-        requireAdminCaller(firestore, userId).then(() => true, () => false),
+        callerCan(userId, "ownerWithdrawals", "read"),
       ]);
-      // Owner payouts are Admin-only information.
+      // Owner payouts only for roles that can see Owner withdrawals.
       if (!isAdmin) {
         delete summary.cards.monthlyWithdrawn;
         delete summary.cards.monthlyWithdrawnOwner;

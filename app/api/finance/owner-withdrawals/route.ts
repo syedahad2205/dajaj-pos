@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { DEFAULT_BRANCH_ID, isValidDateKey, toDateKey } from "@/lib/finance";
 import { createFinanceTransaction, getOwnerWithdrawals } from "@/services/financeTransactionsService";
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   try {
     const { cleanup, firestore, userId } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "ownerWithdrawals", "read");
       const withdrawals = await getOwnerWithdrawals(firestore);
       return NextResponse.json({ success: true, withdrawals });
     } finally {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "ownerWithdrawals", "write");
 
       const today = toDateKey();
       const date = typeof body.date === "string" && isValidDateKey(body.date) ? body.date : today;

@@ -1,4 +1,4 @@
-import { withMobilePos } from "@/lib/mobilePosRoute";
+import { withMobileFeature } from "@/lib/mobilePosRoute";
 import { listPosBills, syncPosBill, type SyncPosBillInput } from "@/services/posMobileService";
 
 export const dynamic = "force-dynamic";
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 /** GET ?date=YYYY-MM-DD — that business day's bills (India time), newest first. */
 export async function GET(request: Request) {
   const date = new URL(request.url).searchParams.get("date") ?? "";
-  return withMobilePos(request, async ({ firestore }) => ({ bills: await listPosBills(firestore, date) }));
+  return withMobileFeature(request, [["bills", "read"], ["pos", "read"]], async ({ firestore }) => ({ bills: await listPosBills(firestore, date) }));
 }
 
 /**
@@ -15,5 +15,5 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   const body = (await request.clone().json().catch(() => ({}))) as SyncPosBillInput;
-  return withMobilePos(request, async ({ firestore, who }) => ({ bill: await syncPosBill(firestore, body, who) }));
+  return withMobileFeature(request, [["pos", "write"]], async ({ firestore, who }) => ({ bill: await syncPosBill(firestore, body, who) }));
 }

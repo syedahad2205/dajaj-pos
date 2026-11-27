@@ -1,4 +1,4 @@
-import { withMobileAdmin } from "@/lib/mobilePosRoute";
+import { withMobileFeature } from "@/lib/mobilePosRoute";
 import { importPlatformCsv, type Platform } from "@/services/platformImportService";
 import {
   deleteImportAndData, getAggregatedAnalytics, getCategorySummaryForImport, getItemSummaryForImport, getSettlementReport, getZomatoImports, saveSettlement,
@@ -24,6 +24,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "delete", importId }
  * POST { action: "category", itemName, category, subCategory }   (Swiggy)
  */
+/** Zomato and Swiggy are separate role features (read = reports, write = import/payouts). */
 function platformOf(params: { platform: string }): Platform {
   if (params.platform !== "zomato" && params.platform !== "swiggy") throw new Error("Unknown platform.");
   return params.platform;
@@ -33,7 +34,7 @@ export async function GET(request: Request, { params }: { params: { platform: st
   const url = new URL(request.url);
   const view = url.searchParams.get("view") ?? "imports";
   const importId = url.searchParams.get("importId") ?? "";
-  return withMobileAdmin(request, async ({ firestore }) => {
+  return withMobileFeature(request, [[platformOf(params), "read"]], async ({ firestore }) => {
     const p = platformOf(params);
     if (view === "imports") return { imports: p === "zomato" ? await getZomatoImports(firestore) : await getSwiggyImports(firestore) };
     if (view === "report") {
@@ -54,7 +55,7 @@ export async function GET(request: Request, { params }: { params: { platform: st
 
 export async function POST(request: Request, { params }: { params: { platform: string } }) {
   const body = (await request.json()) as Record<string, unknown> & { action?: string; importId?: string };
-  return withMobileAdmin(request, async ({ firestore }) => {
+  return withMobileFeature(request, [[platformOf(params), "write"]], async ({ firestore }) => {
     const p = platformOf(params);
     const num = (k: string) => (body[k] === undefined || body[k] === null || body[k] === "" ? undefined : Number(body[k]));
     switch (body.action) {

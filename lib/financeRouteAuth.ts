@@ -1,4 +1,6 @@
 import { doc, getDoc, type Firestore } from "firebase/firestore";
+import { can, featureDef, type Access, type FeatureKey } from "@/shared/features";
+import { getStaffAccess } from "@/services/roleService";
 
 class FinanceRouteForbiddenError extends Error {
   constructor(message = "This action requires an Admin account.") {
@@ -28,4 +30,22 @@ export async function requireAdminCaller(firestore: Firestore, userId: string): 
   if (!snapshot.exists()) {
     throw new FinanceRouteForbiddenError();
   }
+}
+
+/**
+ * Feature-level check for routes (custom staff roles, shared/features.ts).
+ * Admins always pass. Use it where Firestore rules alone can't tell two
+ * actions on the same collection apart (e.g. "post a transaction" vs
+ * "create an account").
+ */
+export async function requireFeatureCaller(userId: string, feature: FeatureKey, access: Access = "read"): Promise<void> {
+  if (!(await callerCan(userId, feature, access))) {
+    const what = featureDef(feature).label;
+    throw new FinanceRouteForbiddenError(access === "write" ? `Your role can't change ${what}.` : `Your role can't open ${what}.`);
+  }
+}
+
+export async function callerCan(userId: string, feature: FeatureKey, access: Access = "read"): Promise<boolean> {
+  const staff = await getStaffAccess(userId);
+  return !!staff && can(staff.perms, feature, access);
 }

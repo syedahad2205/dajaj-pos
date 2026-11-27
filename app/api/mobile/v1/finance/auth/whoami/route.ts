@@ -23,8 +23,8 @@ export async function OPTIONS() {
  * Resolves the signed-in Firebase Auth user's finance identity for the
  * React Native app. Called right after signInWithEmailAndPassword —
  * Firebase handles authentication; this route answers authorization:
- * which role (admin | manager) and display name.
- * The app uses the role to decide which tabs to show (POS, Daily Closing).
+ * Admin or staff, the role's name and its permissions (shared/features.ts).
+ * The app uses perms to decide which tabs and Admin areas to show.
  *
  * Returns 403 if the account has no staff access (e.g. a customer account).
  */
@@ -38,6 +38,8 @@ export async function GET(request: Request) {
     success: true,
     uid: verified.uid,
     role: verified.role,
+    roleName: verified.roleName,
+    perms: verified.perms,
     fullName: verified.fullName,
     email: verified.email,
   });

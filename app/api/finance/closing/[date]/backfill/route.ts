@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { backfillDailyClosingPostings } from "@/services/financeClosingService";
 
@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: { date: strin
   try {
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "locks", "write");
       const { closing, postedEventKeys } = await backfillDailyClosingPostings(params.date, userId, userEmail ?? "Unknown", firestore);
       return NextResponse.json({ success: true, closing, postedEventKeys });
     } finally {

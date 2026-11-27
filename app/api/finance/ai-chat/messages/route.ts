@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
-import { requireAdminCaller } from "@/lib/financeRouteAuth";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { getFinanceAiChatHistory, sendFinanceAiChatMessage } from "@/services/financeAiChatService";
 
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   try {
     const { cleanup, firestore, userId } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "aiAssistant", "read");
       const messages = await getFinanceAiChatHistory(firestore);
       return NextResponse.json({ success: true, messages });
     } finally {
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
-      await requireAdminCaller(firestore, userId);
+      await requireFeatureCaller(userId, "aiAssistant", "read");
 
       const rawImages = Array.isArray(body.images) ? body.images : [];
       const images = rawImages.map((img: { data?: string; mimeType?: string }) => {
