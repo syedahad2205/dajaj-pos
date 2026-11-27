@@ -1324,6 +1324,27 @@ PODS:
     - ReactCommon/turbomodule/bridging
     - ReactCommon/turbomodule/core
     - Yoga
+  - react-native-image-picker (7.2.3):
+    - DoubleConversion
+    - glog
+    - hermes-engine
+    - RCT-Folly (= 2024.01.01.00)
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - Yoga
   - react-native-mmkv (3.0.2):
     - DoubleConversion
     - glog
@@ -1892,6 +1913,7 @@ DEPENDENCIES:
   - react-native-blob-util (from `../node_modules/react-native-blob-util`)
   - react-native-bottom-tabs (from `../node_modules/react-native-bottom-tabs`)
   - "react-native-document-picker (from `../node_modules/@react-native-documents/picker`)"
+  - react-native-image-picker (from `../node_modules/react-native-image-picker`)
   - react-native-mmkv (from `../node_modules/react-native-mmkv`)
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
@@ -2013,6 +2035,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-bottom-tabs"
   react-native-document-picker:
     :path: "../node_modules/@react-native-documents/picker"
+  react-native-image-picker:
+    :path: "../node_modules/react-native-image-picker"
   react-native-mmkv:
     :path: "../node_modules/react-native-mmkv"
   react-native-netinfo:
@@ -2127,6 +2151,7 @@ SPEC CHECKSUMS:
   react-native-blob-util: 5c9cd69d650932ed699ed51fe026a55aeb070bca
   react-native-bottom-tabs: 722b5ededcecd30967f9aa65275fd02a0d1f3092
   react-native-document-picker: c893ba948fee4483290a4c894ea101d6284cb433
+  react-native-image-picker: 91f4e8dd458db2acdb278479e960bc224cbf0217
   react-native-mmkv: aa16b9befa16f24b0929f5f1d69ace8c3f4dbf10
   react-native-netinfo: cec9c4e86083cb5b6aba0e0711f563e2fbbff187
   react-native-safe-area-context: 6cfe9046a9428677f1fed33634b15980c61ba7fa

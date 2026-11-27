@@ -53,7 +53,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   { key: 'finance-dashboard', feature: 'financeDashboard', section: 'Finance', title: 'Finance dashboard', description: 'Cash, bank, sales and expenses at a glance', screen: FinanceDashboardScreen },
   { key: 'closing-history', feature: 'dailyClosing', section: 'Finance', title: 'Closing history', description: 'Past Daily Closings', screen: HistoryScreen },
   { key: 'transactions', feature: 'transactions', section: 'Finance', title: 'Transactions', description: 'Every entry — search, filter, edit', screen: TransactionsScreen },
-  { key: 'quick-entry', feature: 'quickEntry', section: 'Finance', title: 'Quick entry', description: 'Log an expense or income fast', screen: QuickEntryScreen },
+  { key: 'quick-entry', feature: 'quickEntry', section: 'Finance', title: 'Quick entry', description: 'Log an expense fast — or from a photo (AI)', screen: QuickEntryScreen },
   { key: 'quick-entry-activity', feature: 'quickEntryActivity', section: 'Finance', title: 'Quick entry activity', description: 'What was entered, by whom', screen: QuickEntryActivityScreen },
   { key: 'passbook', feature: 'accounts', section: 'Finance', title: 'Passbook', description: 'Running balance per account', screen: AccountsScreen },
   { key: 'reports', feature: 'reports', section: 'Finance', title: 'Reports (P&L)', description: 'Profit and loss by period', screen: ReportsScreen },

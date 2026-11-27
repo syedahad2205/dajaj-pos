@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { analyzeQuickEntryScreenshot } from "@/services/quickEntryService";
@@ -12,16 +13,14 @@ function stripDataUrlPrefix(value: string): { base64: string; mimeTypeFromPrefix
   return { base64: value, mimeTypeFromPrefix: null };
 }
 
-// No requireAdminCaller here on purpose — Quick Entry is a Finance Manager
-// feature (spec §3), and Firestore rules already grant Finance Managers
-// read/write on fin_accounts/fin_transactions/fin_expense_categories, which
-// is everything this route touches read-only plus the new quick_entry_*
-// collections (see firestore.rules).
+// Needs the "Quick entry" feature (add) in the caller's role; Firestore rules
+// enforce the same on quick_entry_* and the ledger writes.
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
+      await requireFeatureCaller(userId, "quickEntry", "write");
       const raw = String(body.imageBase64 ?? "");
       const { base64, mimeTypeFromPrefix } = stripDataUrlPrefix(raw);
       const mimeType = String(body.mimeType ?? mimeTypeFromPrefix ?? "");

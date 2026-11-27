@@ -153,6 +153,33 @@ export interface QuickEntryInput {
   paymentMethod: string | null;
   referenceNumber: string;
   notes: string;
+  /** From a photo read by AI (kept with the entry for the activity log). */
+  aiExtracted?: AiPayment | null;
+  matchedPayeeRuleId?: string | null;
+  duplicateOverridden?: boolean;
+}
+
+/** What the AI read from a payment photo (mirrors lib/quickEntry.ts AIExtractedPayment). */
+export interface AiPayment {
+  amount: number | null;
+  date: string | null;
+  time: string | null;
+  status: 'success' | 'failed' | 'pending' | 'unknown';
+  paymentMethod: 'upi' | 'card' | 'bank_transfer' | 'cash' | 'cheque' | 'other' | null;
+  payee: string | null;
+  referenceNumber: string | null;
+  notes: string | null;
+  confidence: number;
+  readable: boolean;
+}
+
+export interface QuickEntryAnalysis {
+  extracted: AiPayment;
+  aiError: string | null;
+  defaultAccountId: string | null;
+  matchedCategoryId: string | null;
+  matchedPayeeRuleId: string | null;
+  duplicates: Array<{ transactionId: string; date: string; time: string; amount: number; description: string; categoryName: string | null; referenceNumber: string }>;
 }
 
 export interface ClosingRow {
@@ -189,6 +216,9 @@ export const financeApi = {
   auditLogs: () => serverApi<{ logs: AuditLog[] }>('GET', '/finance/audit-logs').then((r) => r.logs),
   pnl: (dateFrom: string, dateTo: string) => serverApi<PnlReport>('GET', '/finance/reports/pnl', undefined, { dateFrom, dateTo }),
   quickEntryActivity: () => serverApi<{ logs: QuickEntryActivity[] }>('GET', '/finance/quick-entry/activity').then((r) => r.logs),
+  /** Read a payment screenshot/receipt photo with AI (same reader as the website). */
+  analyzeQuickEntry: (imageBase64: string, mimeType: string) =>
+    serverApi<QuickEntryAnalysis>('POST', '/finance/quick-entry/analyze', { imageBase64, mimeType }),
   saveQuickEntry: (input: QuickEntryInput) => serverApi<{ transaction: Txn }>('POST', '/finance/quick-entry/save', input).then((r) => r.transaction),
   closings: (dateFrom: string, dateTo: string) =>
     serverApi<{ closings: ClosingRow[] }>('GET', '/finance/closing', undefined, { dateFrom, dateTo }).then((r) => [...r.closings].sort((a, b) => (a.date < b.date ? 1 : -1))),

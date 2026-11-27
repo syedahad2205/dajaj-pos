@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireFeatureCaller } from "@/lib/financeRouteAuth";
 import { getAuthenticatedFirestoreForRequest } from "@/lib/firebaseServerApp";
 import { financeErrorResponse } from "@/lib/financeApiError";
 import { EMPTY_AI_EXTRACTION } from "@/lib/quickEntry";
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { cleanup, firestore, userId, userEmail } = await getAuthenticatedFirestoreForRequest(request);
     try {
+      await requireFeatureCaller(userId, "quickEntry", "write");
       const { transaction } = await saveQuickEntryTransaction(
         {
           amount: Number(body.amount),
