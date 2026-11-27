@@ -61,7 +61,19 @@ Retired roles (POS staff, finance manager, Daily Closing cashier) are switched o
 2. Firestore reads/writes → `services/<area>Service.ts`.
 3. API → `app/api/mobile/v1/<area>/route.ts` using `verifyMobileStaffRequest(request, ["admin"])`.
 4. Web page and app screen both call that API and import from `shared/`.
-5. App: register the screen in `mobile/src/modules/admin/registry.ts` — it then appears in the Admin tab.
+5. App: call it with `serverApi()` (`mobile/src/core/api/serverApi.ts`), declare the response fields the screen reads next to it (e.g. `modules/admin/finance/api.ts`), build the screen from `modules/admin/ui.tsx`, and register it in `mobile/src/modules/admin/registry.ts` — it then appears in the Admin tab.
+
+Server helpers for routes: `withMobilePos` / `withMobileAdmin` (`lib/mobilePosRoute.ts`, run as the caller so Firestore rules apply) and `withAdmin` (`lib/staffApiRoute.ts`, Firebase Admin — for things like creating sign-in accounts). Data functions that both the website and a server route use take an optional `db` argument (e.g. `lib/menu-builder.ts`, `services/stockService.ts`).
+
+## The app's Admin tab
+
+| Area | Status |
+|---|---|
+| Store: Sales, Menu builder, Stock control, Customer feedback | Native |
+| Finance: Dashboard, Closing history, Transactions, Quick entry (+activity), Passbook, Reports (P&L), Accounts, Categories, Vendors, Owner withdrawals, AI assistant | Native |
+| Finance settings: Managers & Admins, Defaults, Locks, Pigmi, Quick entry rules, Audit log | Native |
+| Finance settings: Backup (Excel) | Website only — file-based |
+| Zomato, Swiggy | Website for now (needs server APIs for their 29 data functions + a file picker for CSV upload) |
 
 ## Releasing
 

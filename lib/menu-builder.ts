@@ -246,8 +246,8 @@ export function calculateVariantFinalPrice(variant: MenuNode, modifiers: MenuNod
   return variant.price + modifiers.reduce((sum, modifier) => sum + modifier.price, 0);
 }
 
-export async function createMenuNode(input: MenuNodeInput) {
-  const menuRef = doc(menusCollection());
+export async function createMenuNode(input: MenuNodeInput, db: Firestore = firestore) {
+  const menuRef = doc(menusCollection(db));
   const now = serverTimestamp();
 
   await setDoc(menuRef, {
@@ -258,8 +258,8 @@ export async function createMenuNode(input: MenuNodeInput) {
   });
 }
 
-export async function updateMenuNode(id: string, input: Partial<MenuNodeInput>) {
-  await updateDoc(doc(firestore, "menus", id), {
+export async function updateMenuNode(id: string, input: Partial<MenuNodeInput>, db: Firestore = firestore) {
+  await updateDoc(doc(db, "menus", id), {
     ...("type" in input &&
     "name" in input &&
     "parentId" in input &&
@@ -280,15 +280,15 @@ export async function updateMenuNode(id: string, input: Partial<MenuNodeInput>) 
   });
 }
 
-export async function updateMenuNodePrice(id: string, price: number) {
-  await updateDoc(doc(firestore, "menus", id), {
+export async function updateMenuNodePrice(id: string, price: number, db: Firestore = firestore) {
+  await updateDoc(doc(db, "menus", id), {
     price,
     updatedAt: serverTimestamp(),
   });
 }
 
-export async function toggleMenuNodeAvailability(id: string, isAvailable: boolean) {
-  await updateDoc(doc(firestore, "menus", id), {
+export async function toggleMenuNodeAvailability(id: string, isAvailable: boolean, db: Firestore = firestore) {
+  await updateDoc(doc(db, "menus", id), {
     isAvailable,
     updatedAt: serverTimestamp(),
   });
@@ -311,7 +311,7 @@ export async function persistMenuNodePositions(
   await batch.commit();
 }
 
-export async function deleteMenuNodeTree(nodes: MenuNode[], id: string) {
+export async function deleteMenuNodeTree(nodes: MenuNode[], id: string, db: Firestore = firestore) {
   const idsToDelete = new Set<string>();
 
   const collect = (parentId: string) => {
@@ -326,9 +326,9 @@ export async function deleteMenuNodeTree(nodes: MenuNode[], id: string) {
 
   collect(id);
 
-  const batch = writeBatch(firestore);
+  const batch = writeBatch(db);
   for (const nodeId of idsToDelete) {
-    batch.delete(doc(firestore, "menus", nodeId));
+    batch.delete(doc(db, "menus", nodeId));
   }
   await batch.commit();
 }

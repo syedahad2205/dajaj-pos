@@ -1,23 +1,10 @@
 /** Thin wrappers over /api/mobile/v1/pos/* (see services/posMobileService.ts on the server). */
 import { apiCall } from '@/core/api/apiClient';
-import { getFirebaseAuth } from '@/core/firebase/firebaseClient';
+import { currentIdToken } from '@/core/api/serverApi';
 import type { LocalBill, MenuTreeNode, ServerBill } from '@/modules/pos/types';
 
-export async function posIdToken(): Promise<string> {
-  const auth = getFirebaseAuth();
-  let user = auth.currentUser;
-  if (!user) {
-    user = await new Promise((resolve) => {
-      const unsub = auth.onAuthStateChanged((u) => {
-        unsub();
-        resolve(u);
-      });
-    });
-  }
-  const token = await user?.getIdToken();
-  if (!token) throw new Error('Not signed in.');
-  return token;
-}
+/** Kept for existing callers; same as currentIdToken(). */
+export const posIdToken = currentIdToken;
 
 type Envelope<T> = ({ success: true } & T) | { success: false; message: string };
 

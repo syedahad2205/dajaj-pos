@@ -39,7 +39,7 @@ export function AdminHubScreen() {
               <Text style={styles.rowTitle}>{m.title}</Text>
               <Text style={styles.rowDesc} numberOfLines={1}>{m.description}</Text>
             </View>
-            <Text style={m.screen ? styles.chev : styles.soonTag}>{m.screen ? '›' : 'Soon'}</Text>
+            <Text style={m.screen ? styles.chev : styles.soonTag}>{m.screen ? '›' : m.webOnly ? 'On website' : 'Soon'}</Text>
           </Pressable>
         )}
       />

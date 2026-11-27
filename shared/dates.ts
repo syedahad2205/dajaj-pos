@@ -18,3 +18,19 @@ export function shiftDateKey(key: string, days: number): string {
 export function isDateKey(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
+
+/** First day of the month of a YYYY-MM-DD key. */
+export function monthStartKey(key: string): string {
+  return `${key.slice(0, 8)}01`;
+}
+
+/** Ready-made ranges for filters ("Today", "Last 7 days", "This month"…), in India dates. */
+export function presetRange(preset: "today" | "yesterday" | "7d" | "month" | "30d", today: string = istDateKey()): { from: string; to: string } {
+  switch (preset) {
+    case "today": return { from: today, to: today };
+    case "yesterday": { const y = shiftDateKey(today, -1); return { from: y, to: y }; }
+    case "7d": return { from: shiftDateKey(today, -6), to: today };
+    case "30d": return { from: shiftDateKey(today, -29), to: today };
+    case "month": return { from: monthStartKey(today), to: today };
+  }
+}

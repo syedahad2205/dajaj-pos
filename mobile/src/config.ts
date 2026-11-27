@@ -21,7 +21,8 @@
  */
 function resolveBackendUrl(): string {
   if (process.env.BACKEND_URL) return process.env.BACKEND_URL;
-  return 'https://dajaj.in';
+  // www: dajaj.in redirects to www, and a cross-site redirect drops the Authorization header.
+  return 'https://www.dajaj.in';
 }
 
 export const BACKEND_URL = resolveBackendUrl();

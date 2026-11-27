@@ -11,6 +11,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { buildMenuTree, getMenuNodes, type MenuTreeNode } from "@/lib/menu-builder";
+import { getStockOverrides } from "@/services/stockService";
 import type { Bill, BillItem } from "@/lib/firestore";
 import { computeBillTotals as computeSharedBillTotals, lineTotal } from "@/shared/pos/billTotals";
 import { istDateKey } from "@/shared/dates";
@@ -77,8 +78,10 @@ function validate(input: SyncPosBillInput): void {
   if (!input.customer?.name?.trim()) throw new Error("Customer name is required.");
 }
 
+/** Menu for the app's POS: items marked out of stock (Stock control) show as unavailable. */
 export async function getPosMenu(db: Firestore): Promise<MenuTreeNode[]> {
-  return buildMenuTree(await getMenuNodes(db));
+  const [nodes, overrides] = await Promise.all([getMenuNodes(db), getStockOverrides(db)]);
+  return buildMenuTree(nodes.map((n) => (overrides.nodes[n.id] ? { ...n, isAvailable: false } : n)));
 }
 
 /** Idempotent: first call creates the bill (+ number + public copy); retries return the same bill. */

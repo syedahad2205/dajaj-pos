@@ -4,21 +4,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { getBillsByDate, isActiveBill, type Bill } from '@/lib/firestore';
 import { requireAdmin } from '@/lib/roleGuard';
+import { summarizeSales } from '@/shared/pos/salesSummary';
 import NativeDateField from '@/components/ui/NativeDateField';
 
-interface VariantRow {
-  category: string;
-  variant: string;
-  qty: number;
-  revenue: number;
-}
-
-interface CategoryRow {
-  category: string;
-  qty: number;
-  revenue: number;
-  variants: VariantRow[];
-}
 
 function toDateInputValue(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -41,58 +29,8 @@ export default function SalesPage() {
     getBillsByDate(d).then((b) => { setBills(b.filter(isActiveBill)); setLoading(false); });
   }, [date, authenticated]);
 
-  const { categoryRows, variantRows, totalQty, totalRevenue } = useMemo(() => {
-    const variantMap = new Map<string, VariantRow>();
-    const catMap = new Map<string, { qty: number; revenue: number; variants: Map<string, VariantRow> }>();
-
-    for (const bill of bills) {
-      for (const item of bill.items) {
-        const cat = item.name || 'Uncategorized';
-        const variant = item.variant || 'Default';
-        const key = `${cat}|||${variant}`;
-
-        // Variant level
-        const existing = variantMap.get(key);
-        if (existing) {
-          existing.qty += item.qty;
-          existing.revenue += item.itemTotal;
-        } else {
-          variantMap.set(key, { category: cat, variant, qty: item.qty, revenue: item.itemTotal });
-        }
-
-        // Category level
-        if (!catMap.has(cat)) {
-          catMap.set(cat, { qty: 0, revenue: 0, variants: new Map() });
-        }
-        const catEntry = catMap.get(cat)!;
-        catEntry.qty += item.qty;
-        catEntry.revenue += item.itemTotal;
-
-        const catVariant = catEntry.variants.get(variant);
-        if (catVariant) {
-          catVariant.qty += item.qty;
-          catVariant.revenue += item.itemTotal;
-        } else {
-          catEntry.variants.set(variant, { category: cat, variant, qty: item.qty, revenue: item.itemTotal });
-        }
-      }
-    }
-
-    const variantRows = Array.from(variantMap.values()).sort((a, b) => b.qty - a.qty);
-    const categoryRows: CategoryRow[] = Array.from(catMap.entries())
-      .map(([category, data]) => ({
-        category,
-        qty: data.qty,
-        revenue: data.revenue,
-        variants: Array.from(data.variants.values()).sort((a, b) => b.qty - a.qty),
-      }))
-      .sort((a, b) => b.qty - a.qty);
-
-    const totalQty = variantRows.reduce((s, r) => s + r.qty, 0);
-    const totalRevenue = variantRows.reduce((s, r) => s + r.revenue, 0);
-
-    return { categoryRows, variantRows, totalQty, totalRevenue };
-  }, [bills]);
+  // Same totals the app shows (shared/pos/salesSummary).
+  const { categories: categoryRows, variants: variantRows, totalQty, totalRevenue } = useMemo(() => summarizeSales(bills), [bills]);
 
   const toggleCat = (cat: string) => {
     setExpandedCats((prev) => {

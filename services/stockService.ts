@@ -1,18 +1,20 @@
-"use client";
 
 import {
+  type Firestore,
   doc,
   onSnapshot,
   updateDoc,
   setDoc,
   deleteField,
   serverTimestamp,
+  getDoc,
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
 
 export type StockOverrides = Record<string, true>;
 
-const stockRef = () => doc(firestore, "stock_control", "overrides");
+/** Out-of-stock overrides: one doc, { nodes: { [menuNodeId]: true }, modifierMasters: {...} }. */
+const stockRef = (db: Firestore = firestore) => doc(db, "stock_control", "overrides");
 
 export function subscribeToStockOverrides(
   callback: (nodes: StockOverrides, modifierMasters: StockOverrides) => void,
@@ -54,9 +56,10 @@ export async function setStockStatus(
 export async function bulkSetStockStatus(
   nodeIds: string[],
   outOfStock: boolean,
+  db: Firestore = firestore,
 ): Promise<void> {
   if (nodeIds.length === 0) return;
-  const ref = stockRef();
+  const ref = stockRef(db);
   const updates: Record<string, unknown> = { updatedAt: serverTimestamp() };
   for (const id of nodeIds) {
     updates[`nodes.${id}`] = outOfStock ? true : deleteField();
@@ -95,4 +98,10 @@ export async function setModifierMasterStockStatus(
       }, { merge: true });
     }
   }
+}
+
+/** One-time read of the overrides (server routes / the app). */
+export async function getStockOverrides(db: Firestore = firestore): Promise<{ nodes: StockOverrides; modifierMasters: StockOverrides }> {
+  const data = (await getDoc(stockRef(db))).data();
+  return { nodes: (data?.nodes ?? data?.items ?? {}) as StockOverrides, modifierMasters: (data?.modifierMasters ?? {}) as StockOverrides };
 }
