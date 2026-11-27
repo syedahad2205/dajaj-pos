@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { serverApi } from '@/core/api/serverApi';
+import { useAuthStore } from '@/core/auth/useAuthStore';
 import { Button } from '@/core/ui/components/Button';
 import { ROLE_LABEL, type StaffRole } from '@shared/roles';
 import type { StaffMember } from '@shared/staff';
@@ -13,6 +14,7 @@ import { AdminPage, Card, Chips, Field, Row, SmallButton } from '@/modules/admin
 
 export function StaffScreen() {
   const qc = useQueryClient();
+  const myUid = useAuthStore((st) => st.user?.uid);
   const list = useQuery({ queryKey: ['staff'], queryFn: () => serverApi<{ staff: StaffMember[] }>('GET', '/staff') });
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -56,7 +58,7 @@ export function StaffScreen() {
             <Row label={m.name || m.email} sub={`${m.email} · ${ROLE_LABEL[m.role]}${m.active ? '' : ' · paused'}`} />
             <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 6 }}>
               {m.role === 'manager' ? <SmallButton title={m.active ? 'Pause' : 'Resume'} onPress={() => pause.mutate(m)} /> : null}
-              <SmallButton title="Remove" tone="danger" onPress={() => confirmRemove(m)} />
+              {m.uid !== myUid ? <SmallButton title="Remove" tone="danger" onPress={() => confirmRemove(m)} /> : <Text style={{ color: '#64748b', fontSize: 12 }}>This is you</Text>}
             </View>
           </View>
         ))}

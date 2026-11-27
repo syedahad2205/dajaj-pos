@@ -24,6 +24,16 @@ interface ChatMessage {
   proposedActions: ProposedAction[];
 }
 
+/** Newest exchange first, but each question stays above its answer. */
+function newestTurnsFirst(messages: ChatMessage[]): ChatMessage[] {
+  const turns: ChatMessage[][] = [];
+  for (const m of messages) {
+    if (m.role === 'user' || turns.length === 0) turns.push([m]);
+    else turns[turns.length - 1].push(m);
+  }
+  return turns.reverse().flat();
+}
+
 const chatApi = {
   messages: () => serverApi<{ messages: ChatMessage[] }>('GET', '/finance/ai-chat/messages').then((r) => r.messages),
   send: (text: string) => serverApi('POST', '/finance/ai-chat/messages', { text, images: [] }),
@@ -57,7 +67,7 @@ export function AiAssistantScreen() {
           <SmallButton title="Clear chat" onPress={() => Alert.alert('Clear the chat?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear', style: 'destructive', onPress: () => clear.mutate() }])} />
         </View>
       </Card>
-      {[...(q.data ?? [])].reverse().map((m) => (
+      {newestTurnsFirst(q.data ?? []).map((m) => (
         <Card key={m.id} title={m.role === 'user' ? 'You' : 'Assistant'}>
           <Text style={{ color: '#1e293b', fontSize: 15 }}>{m.text}</Text>
           {m.proposedActions.map((a) => (

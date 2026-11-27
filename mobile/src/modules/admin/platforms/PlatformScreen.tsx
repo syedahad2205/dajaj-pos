@@ -61,7 +61,7 @@ function Reports({ platform }: { platform: Platform }) {
         <Row
           key={i.id}
           label={`${i.reportStartDate} → ${i.reportEndDate}`}
-          sub={`${i.fileName}${isSettled(platform, i) ? ` · payout ${rupees(platform === 'zomato' ? i.finalPayout : i.netPayout)}` : ' · payout not entered'}`}
+          sub={isSettled(platform, i) ? `Payout ${rupees(platform === 'zomato' ? i.finalPayout : i.netPayout)}${i.deductionPct !== undefined ? ` · ${(i.deductionPct * 100).toFixed(1)}% deducted` : ''}` : 'Payout not entered yet'}
           value={rupees(i.totalRevenue)}
           tone={isSettled(platform, i) ? undefined : 'bad'}
           onPress={() => setOpen(i)}
@@ -108,7 +108,7 @@ function ImportDetail({ platform, imp, onBack }: { platform: Platform; imp: Plat
         <>
           <StatGrid>
             <Stat label="Deductions" value={rupees(r.totalDeductions)} tone="bad" />
-            <Stat label="Deduction %" value={`${r.deductionPct.toFixed(1)}%`} />
+            <Stat label="Deduction %" value={`${(r.deductionPct * 100).toFixed(1)}%`} />
           </StatGrid>
           <Card title="By category (after deductions)">
             {r.categories.map((c) => <Row key={c.category} label={c.category} sub={`${c.qty} sold · ${rupees(c.grossRevenue)} gross`} value={rupees(c.netRevenue)} />)}
@@ -193,11 +193,13 @@ function Analytics() {
         <Stat label="Sales (all imports)" value={rupees(a.totalRevenue)} />
         <Stat label="Items sold" value={String(a.totalQuantity)} />
         {a.hasSettlement ? <Stat label="Paid out" value={rupees(a.totalFinalPayout)} /> : null}
-        {a.hasSettlement ? <Stat label="Deduction %" value={`${(a.overallDeductionPct ?? 0).toFixed(1)}%`} /> : null}
+        {a.hasSettlement ? <Stat label="Deduction %" value={`${((a.overallDeductionPct ?? 0) * 100).toFixed(1)}%`} /> : null}
       </StatGrid>
-      <Card title="By period">
-        {a.revenueByPeriod.map((p) => <Row key={p.label} label={p.label} value={rupees(p.revenue)} />)}
-      </Card>
+      {a.revenueByPeriod.length ? (
+        <Card title="By period">
+          {a.revenueByPeriod.map((p) => <Row key={p.label} label={p.label} value={rupees(p.revenue)} />)}
+        </Card>
+      ) : null}
       <Card title="By category">
         {a.categories.map((c) => <Row key={c.category} label={c.category} sub={`${c.qty} sold · ${c.pct.toFixed(1)}%`} value={rupees(c.revenue)} />)}
       </Card>

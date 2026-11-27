@@ -68,7 +68,6 @@ export function MenuScreen() {
                 <Text style={{ fontSize: 12, color: '#64748b' }}>{items.length} items{cat.isAvailable ? '' : ' · hidden'}</Text>
               </View>
               <Switch value={cat.isAvailable} onValueChange={() => toggle.mutate(cat)} />
-              <Text style={{ fontSize: 20, color: '#94a3b8' }}>{isOpen ? '⌄' : '›'}</Text>
             </Pressable>
             {isOpen ? (
               <View style={{ marginTop: 8 }}>
