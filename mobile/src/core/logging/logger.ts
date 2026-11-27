@@ -155,7 +155,7 @@ export function sanitizeHeaders(headers: Record<string, string>): Record<string,
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
     const lowerKey = key.toLowerCase();
-    if (lowerKey === 'authorization') {
+    if (lowerKey === 'authorization' || lowerKey === 'x-auth-token') {
       if (value.startsWith('Bearer ')) {
         result[key] = `Bearer ${maskToken(value.slice(7))}`;
       } else {

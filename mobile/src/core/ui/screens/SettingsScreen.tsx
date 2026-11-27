@@ -2,6 +2,7 @@
  * SettingsScreen — styled to match DAJAJ web app.
  * Sections: Identity, Sync, Diagnostics, Logout.
  */
+import { ROLE_LABEL } from '@shared/roles';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert, TouchableOpacity, StatusBar, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -108,7 +109,7 @@ export function SettingsScreen() {
         <Row label="Email" value={user?.email ?? '—'} />
         <Row
           label="Role"
-          value={user?.role === 'admin' ? 'Administrator' : user?.role === 'financeManager' ? 'Finance Manager' : user?.role === 'manager' ? 'Manager' : '—'}
+          value={user?.role ? ROLE_LABEL[user.role] : '—'}
           last
         />
       </View>

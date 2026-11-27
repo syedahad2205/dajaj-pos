@@ -8,6 +8,8 @@ module.exports = {
         extensions: ['.ios.js', '.android.js', '.js', '.ts', '.tsx', '.json'],
         alias: {
           '@': './src',
+          // Business logic shared with the web app (repo-root shared/).
+          '@shared': '../shared',
         },
       },
     ],

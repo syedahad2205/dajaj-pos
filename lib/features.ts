@@ -14,6 +14,11 @@ export const FEATURES = {
   RIDER_APP: false,
   ONLINE_ORDERING: false,
   CUSTOMER_APP: false,
+  /** Admin order management (/admin/orders) — parked with Delivery/Riders for now. */
+  ADMIN_ORDERS: false,
+  /** Retired staff roles: POS-staff approvals and Daily Closing cashier logins. Only Admin and Manager exist now. */
+  POS_STAFF_APPROVALS: false,
+  FINANCE_CASHIER_USERS: false,
 } as const;
 
 export type FeatureKey = keyof typeof FEATURES;
@@ -27,4 +32,7 @@ export const FEATURE_ROUTES: Partial<Record<FeatureKey, string[]>> = {
   CUSTOMER_APP: ['/profile', '/login', '/location', '/orders'],
   DELIVERY: ['/admin/delivery', '/admin/riders'],
   RIDER_APP: ['/rider'],
+  ADMIN_ORDERS: ['/admin/orders'],
+  POS_STAFF_APPROVALS: ['/admin/pos'],
+  FINANCE_CASHIER_USERS: ['/admin/finance/settings/users'],
 };

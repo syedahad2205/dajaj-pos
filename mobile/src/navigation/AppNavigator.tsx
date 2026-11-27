@@ -12,6 +12,9 @@ import { colors } from '@/core/ui/theme/colors';
 import { useAuthStore } from '@/core/auth/useAuthStore';
 import { PosScreen } from '@/modules/pos/screens/PosScreen';
 import { BillsScreen } from '@/modules/pos/screens/BillsScreen';
+import { canAccess, type StaffRole } from '@shared/roles';
+import { AdminHubScreen } from '@/modules/admin/screens/AdminHubScreen';
+import { AdminModuleScreen } from '@/modules/admin/screens/AdminModuleScreen';
 
 // SF Symbols are iOS-only — Android uses bundled PNGs (tinted natively)
 const TAB_ICONS = {
@@ -30,6 +33,10 @@ const TAB_ICONS = {
   History: {
     ios: 'clock.arrow.circlepath',
     android: require('@/assets/icons/history.png'),
+  },
+  Admin: {
+    ios: 'square.grid.2x2.fill',
+    android: require('@/assets/icons/settings.png'),
   },
   Settings: {
     ios: 'gearshape',
@@ -67,6 +74,7 @@ export type RootStackParamList = {
   Tabs: undefined;
   DailyClosing: { date: string; mode: 'edit' | 'readonly' };
   LogViewer: undefined;
+  AdminModule: { key: string; title: string };
 };
 
 export type TabParamList = {
@@ -74,6 +82,7 @@ export type TabParamList = {
   Bills: undefined;
   Home: undefined;
   History: undefined;
+  Admin: undefined;
   Settings: undefined;
 };
 
@@ -101,14 +110,13 @@ const ANDROID_TAB_SCREEN_OPTIONS = {
 type TabName = keyof TabParamList;
 
 /**
- * Tabs by role:
- *   pos            → POS, Bills, Settings
- *   manager, admin → POS, Bills, Today (Daily Closing), History, Settings
- *   financeManager → Today, History, Settings
+ * Tabs by role (only two roles exist):
+ *   manager → POS, Bills, Today (Daily Closing), History, Settings
+ *   admin   → POS, Bills, Today, Admin (every dajaj.in admin area), Settings
+ *             (closing history lives inside Admin)
  */
-function tabsForRole(role: string | undefined): TabName[] {
-  if (role === 'pos') return ['POS', 'Bills', 'Settings'];
-  if (role === 'financeManager') return ['Home', 'History', 'Settings'];
+function tabsForRole(role: StaffRole | undefined): TabName[] {
+  if (canAccess(role, 'admin')) return ['POS', 'Bills', 'Home', 'Admin', 'Settings'];
   return ['POS', 'Bills', 'Home', 'History', 'Settings'];
 }
 
@@ -121,6 +129,7 @@ const TAB_SCREENS: Record<TabName, { component: React.ComponentType<any>; title:
   Bills: { component: BillsTab, title: 'Bills' },
   Home: { component: HomeScreen, title: 'Today' },
   History: { component: HistoryScreen, title: 'History' },
+  Admin: { component: AdminHubScreen, title: 'Admin' },
   Settings: { component: SettingsScreen, title: 'Settings' },
 };
 
@@ -189,6 +198,11 @@ export function AppNavigator() {
         name="DailyClosing"
         component={DailyClosingScreen}
         options={{ title: 'Daily Closing' }}
+      />
+      <Stack.Screen
+        name="AdminModule"
+        component={AdminModuleScreen}
+        options={({ route }) => ({ title: route.params.title })}
       />
       <Stack.Screen
         name="LogViewer"

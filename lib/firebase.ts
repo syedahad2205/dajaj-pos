@@ -4,7 +4,10 @@ import { getFirestore } from 'firebase/firestore';
 import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
 
 // "manager" = store Manager: Daily Closing, Transactions, POS and Bills (see services/managerService.ts).
-export type UserRole = "admin" | "financeManager" | "manager" | "pos" | "customer" | "rider";
+/** Staff roles are only Admin and store Manager (customer/rider belong to the parked customer & rider apps). */
+export type UserRole = "admin" | "manager" | "customer" | "rider";
+/** What a page requires: full Admin, Finance pages (Admin or Manager where allowed), or POS (Admin or Manager). */
+export type AccessLevel = "admin" | "finance" | "pos";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY!,

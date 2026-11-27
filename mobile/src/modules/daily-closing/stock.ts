@@ -1,54 +1,19 @@
 /**
- * Daily Closing → Stock & Shawarmas (type + pure-logic mirror of lib/finance.ts
- * and services/financeClosingService.ts DailyClosingStockView in the web
- * project). Field names MUST match the server exactly — same rules as types.ts.
- *
- * computeEstimatedSales is a display-only cross-check (never feeds revenue),
- * mirrored here so the estimate updates live while typing; the server's
- * stock view stays authoritative for what was saved.
+ * Daily Closing → Stock & Shawarmas for the app. The types and the estimate
+ * maths come from repo-root shared/finance/stock.ts — the same code the web
+ * and server run. This file only adds app-side view/draft helpers.
  */
+import {
+  SHAWARMA_KINDS,
+  type DailyClosingStockEntry,
+  type EstimatedSales,
+  type ShawarmaCounts,
+  type ShawarmaPrices,
+  type StockItemConfig,
+} from '@shared/finance/stock';
 
-export interface StockItemConfig {
-  id: string;
-  name: string;
-  unitPrice: number | null;
-  active: boolean;
-  displayOrder: number;
-}
+export * from '@shared/finance/stock';
 
-export interface ShawarmaPrices {
-  khubbusRoll: number;
-  khubbusPlate: number;
-  rumaliRoll: number;
-  rumaliPlate: number;
-}
-export type ShawarmaCounts = ShawarmaPrices;
-
-export const SHAWARMA_KINDS: Array<{ key: keyof ShawarmaPrices; label: string }> = [
-  { key: 'khubbusRoll', label: 'Khubbus Roll' },
-  { key: 'khubbusPlate', label: 'Khubbus Plate' },
-  { key: 'rumaliRoll', label: 'Rumali Roll' },
-  { key: 'rumaliPlate', label: 'Rumali Plate' },
-];
-
-export interface DailyClosingStockEntry {
-  itemId: string;
-  itemName: string;
-  opening: number | null;
-  closing: number | null;
-  order: number | null;
-  unitPrice: number | null;
-  mismatchReason?: string | null;
-}
-
-export interface EstimatedSales {
-  lines: Array<{ itemId: string; itemName: string; sold: number; unitPrice: number | null; amount: number }>;
-  stockTotal: number;
-  shawarmaTotal: number;
-  total: number;
-  unpricedItems: string[];
-  negativeItems: string[];
-}
 
 export interface DailyClosingStockView {
   date: string;
@@ -115,24 +80,6 @@ export function buildStockPayload(items: StockItemConfig[], rows: Record<string,
     })),
     shawarmaSold: Object.fromEntries(SHAWARMA_KINDS.map((k) => [k.key, Number(shawarma[k.key]) || 0])) as unknown as ShawarmaCounts,
   };
-}
-
-/** Mirror of lib/finance.ts computeEstimatedSales. */
-export function computeEstimatedSales(stock: DailyClosingStockEntry[], sold: ShawarmaCounts, prices: ShawarmaPrices | null): EstimatedSales {
-  const lines: EstimatedSales['lines'] = [];
-  const unpricedItems: string[] = [];
-  const negativeItems: string[] = [];
-  for (const row of stock) {
-    if (row.opening === null || row.closing === null) continue;
-    const rawSold = round2(row.opening - row.closing);
-    if (rawSold < 0) negativeItems.push(row.itemName);
-    const s = Math.max(0, rawSold);
-    if (s > 0 && row.unitPrice === null) unpricedItems.push(row.itemName);
-    lines.push({ itemId: row.itemId, itemName: row.itemName, sold: s, unitPrice: row.unitPrice, amount: round2(s * (row.unitPrice ?? 0)) });
-  }
-  const stockTotal = round2(lines.reduce((sum, l) => sum + l.amount, 0));
-  const shawarmaTotal = prices ? round2(SHAWARMA_KINDS.reduce((sum, k) => sum + (sold[k.key] ?? 0) * prices[k.key], 0)) : 0;
-  return { lines, stockTotal, shawarmaTotal, total: round2(stockTotal + shawarmaTotal), unpricedItems, negativeItems };
 }
 
 /** Rows whose Opening differs from yesterday's Closing + Order. */

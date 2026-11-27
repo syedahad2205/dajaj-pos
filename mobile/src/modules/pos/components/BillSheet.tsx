@@ -9,7 +9,7 @@ import { Modal } from '@/core/ui/components/Modal';
 import { Button } from '@/core/ui/components/Button';
 import { colors, radius } from '@/core/ui/theme/colors';
 import type { OpenOrder, PaymentMode } from '@/modules/pos/types';
-import { cartTotal } from '@/modules/pos/menu';
+import { computeBillTotals } from '@shared/pos/billTotals';
 
 export interface BillDetails {
   customerName: string;
@@ -57,11 +57,14 @@ export function BillSheet({ order, onClose, onConfirm }: Props) {
   }, [order]);
 
   if (!order) return null;
-  const subtotal = cartTotal(order.items);
-  const deliveryNum = Math.max(0, num(delivery));
   const discountInput = Math.max(0, num(discount));
-  const discountNum = discountType === 'percent' ? round2((subtotal * Math.min(discountInput, 100)) / 100) : discountInput;
-  const total = Math.max(0, round2(subtotal + deliveryNum - discountNum));
+  // Same maths the server re-runs when the bill syncs (shared/pos/billTotals).
+  const { subtotal, delivery: deliveryNum, discount: discountNum, grandTotal: total } = computeBillTotals({
+    items: order.items,
+    deliveryCharge: num(delivery),
+    discount: discountType === 'amount' ? discountInput : 0,
+    discountPercent: discountType === 'percent' ? discountInput : undefined,
+  });
   const change = round2(num(cashGiven) - total);
 
   const input = (value: string, set: (v: string) => void, placeholder: string, kb: 'decimal-pad' | 'phone-pad' | 'default' = 'decimal-pad') => (

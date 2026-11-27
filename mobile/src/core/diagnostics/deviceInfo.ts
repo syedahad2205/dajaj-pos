@@ -11,7 +11,9 @@ const DEVICE_ID_KEY = 'device_id';
 
 export const APP_VERSION = '0.1.0';
 export const BUILD_NUMBER = '1';
-export const ENVIRONMENT = (process.env.APP_ENV ?? 'development') as 'development' | 'staging' | 'production';
+// Release builds (TestFlight / App Store) are production unless APP_ENV says otherwise,
+// so debug logging (request details) is off on staff phones.
+export const ENVIRONMENT = (process.env.APP_ENV ?? (__DEV__ ? 'development' : 'production')) as 'development' | 'staging' | 'production';
 export const FIREBASE_PROJECT = process.env.FIREBASE_PROJECT_ID ?? '(not configured)';
 export { API_VERSION };
 

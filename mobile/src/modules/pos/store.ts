@@ -14,16 +14,15 @@ import { createSafeStorage } from '@/core/storage/safeStorage';
 import { cartTotal } from '@/modules/pos/menu';
 import type { BillItem, CartItem, LocalBill, MenuTreeNode, OpenOrder } from '@/modules/pos/types';
 
+import { istDateKey } from '@shared/dates';
+
 const storage = createSafeStorage({ id: 'dajaj-pos' });
 const KEY = 'pos_state_v1';
 const KEEP_DAYS = 7;
 
-/** Device-local business day, YYYY-MM-DD. */
+/** Business day (India date, YYYY-MM-DD) — same rule as the server (shared/dates). */
 export function todayKey(d = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return istDateKey(d);
 }
 
 export function newId(): string {

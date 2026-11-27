@@ -473,7 +473,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = YRC5P6HKRR;
+				DEVELOPMENT_TEAM = 8X8XFT235G;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = DajajFinance/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -486,7 +486,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.syntaxandco.dajajfinance;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thestappen.dajajinternal;
 				PRODUCT_NAME = DajajFinance;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -502,7 +502,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = YRC5P6HKRR;
+				DEVELOPMENT_TEAM = 8X8XFT235G;
 				INFOPLIST_FILE = DajajFinance/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -514,7 +514,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.syntaxandco.dajajfinance;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thestappen.dajajinternal;
 				PRODUCT_NAME = DajajFinance;
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";

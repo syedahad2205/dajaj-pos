@@ -1,35 +1,30 @@
 import { NextResponse } from "next/server";
-import { getAdminAuth, getAdminFirestore } from "@/lib/firebaseAdmin";
+import { getAdminAuth } from "@/lib/firebaseAdmin";
+import { STAFF_ROLES } from "@/shared/roles";
 import { extractBearerToken, resolveFinanceIdentity, type MobileFinanceRole } from "@/lib/mobileFinanceAuth";
 
 /**
  * Identity for the Dajaj staff app as a whole (POS + Daily Closing).
- * Finance routes keep using verifyFinanceAccessRequest (no "pos"); POS
+ * Finance routes use verifyFinanceAccessRequest; POS
  * routes and whoami use verifyMobileStaffRequest with the roles they allow.
  *
- *   admin          — everything
- *   manager        — Daily Closing + POS
- *   financeManager — Daily Closing only
- *   pos            — POS only (active pos_staff/{email})
+ *   admin   — everything (incl. the admin area of the app)
+ *   manager — POS, Bills, Daily Closing
+ * These are the only two staff roles.
  */
-export type MobileStaffRole = MobileFinanceRole | "pos";
+export type MobileStaffRole = MobileFinanceRole;
 
-export const POS_ROLES: MobileStaffRole[] = ["admin", "manager", "pos"];
-export const ALL_STAFF_ROLES: MobileStaffRole[] = ["admin", "manager", "financeManager", "pos"];
+export const POS_ROLES: MobileStaffRole[] = [...STAFF_ROLES];
+export const ALL_STAFF_ROLES: MobileStaffRole[] = [...STAFF_ROLES];
+export const ADMIN_ONLY: MobileStaffRole[] = ["admin"];
 
 export type StaffVerifyResult =
   | { ok: true; uid: string; fullName: string; role: MobileStaffRole; email: string | null }
   | { ok: false; response: NextResponse };
 
-/** Finance identity first (admin / financeManager / manager), else an active POS staff record by email. */
-export async function resolveStaffIdentity(uid: string, email: string | null): Promise<{ role: MobileStaffRole; fullName: string } | null> {
-  const finance = await resolveFinanceIdentity(uid);
-  if (finance) return finance;
-  if (!email) return null;
-  const snap = await getAdminFirestore().collection("pos_staff").doc(email.toLowerCase().trim()).get();
-  const data = snap.data() as { status?: string; name?: string } | undefined;
-  if (snap.exists && data?.status === "active") return { role: "pos", fullName: data.name ?? "POS Staff" };
-  return null;
+/** Admin or store Manager — the only staff roles. */
+export async function resolveStaffIdentity(uid: string): Promise<{ role: MobileStaffRole; fullName: string } | null> {
+  return resolveFinanceIdentity(uid);
 }
 
 const deny = (status: number, message: string): StaffVerifyResult => ({
@@ -49,7 +44,7 @@ export async function verifyMobileStaffRequest(request: Request, allowed: Mobile
   }
 
   try {
-    const identity = await resolveStaffIdentity(decoded.uid, decoded.email ?? null);
+    const identity = await resolveStaffIdentity(decoded.uid);
     if (!identity) return deny(403, "Forbidden: This account does not have staff access.");
     if (!allowed.includes(identity.role)) return deny(403, "Forbidden: Your role can't use this part of the app.");
     return { ok: true, uid: decoded.uid, fullName: identity.fullName, role: identity.role, email: decoded.email ?? null };

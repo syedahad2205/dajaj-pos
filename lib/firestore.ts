@@ -16,6 +16,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { firestore } from './firebase';
+import { istDateKey } from '@/shared/dates';
 
 // ─── POS Staff ──────────────────────────────────────────────────────────────
 
@@ -353,7 +354,7 @@ export async function createBillAndCloseOrder(
 
     const now = new Date();
     // Business day in India time (same rule as the staff app's offline bills).
-    const businessDate = new Date(now.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const businessDate = istDateKey(now);
     const bill = { ...billData, billNo: number, publicToken, status: 'issued' as const, businessDate, createdAt: serverTimestamp() };
     const publicCopy: Record<string, unknown> = { ...bill };
     delete publicCopy.punchedBy; // internal — not on the customer's copy

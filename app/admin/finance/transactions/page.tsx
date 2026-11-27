@@ -64,7 +64,7 @@ function TypeBadge({ type }: { type: RowType }) {
 
 function FinanceTransactionsContent() {
   const { authenticated, loading, role } = requireFinanceAccess({ allowManager: true });
-  const hasFinanceAccess = authenticated && (role === "admin" || role === "financeManager" || role === "manager");
+  const hasFinanceAccess = authenticated && (role === "admin" || role === "manager");
   const canQuery = hasFinanceAccess;
   const searchParams = useSearchParams();
 

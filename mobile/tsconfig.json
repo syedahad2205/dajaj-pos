@@ -12,7 +12,8 @@
     "strict": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@shared/*": ["../shared/*"]
     },
     "moduleResolution": "node",
     "allowJs": true,
@@ -24,6 +25,6 @@
     "isolatedModules": true,
     "downlevelIteration": true
   },
-  "include": ["src/**/*", "index.js"],
+  "include": ["src/**/*", "index.js", "../shared/**/*"],
   "exclude": ["node_modules"]
 }

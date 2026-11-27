@@ -10,8 +10,6 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { useRequireAuth } from "@/lib/useRequireAuth";
-import { auth } from "@/lib/firebase";
-import { getPosStaffProfileByEmail } from "@/lib/firestore";
 import {
   subscribeToMenuNodes,
   buildMenuTree,
@@ -721,14 +719,8 @@ export default function StockControlPage() {
       setHasAccess(true);
       return;
     }
-    const email = auth.currentUser?.email;
-    if (!email) {
-      setHasAccess(false);
-      return;
-    }
-    getPosStaffProfileByEmail(email).then((profile) => {
-      setHasAccess(profile?.canManageInventory === true);
-    });
+    // Stock control is Admin-only (the POS-staff "inventory manager" flag is gone).
+    setHasAccess(false);
   }, [authenticated, authLoading, role]);
 
   useEffect(() => {

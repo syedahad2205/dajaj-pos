@@ -474,7 +474,7 @@ export default function ZomatoImportPage() {
                 {parsed?.items.length} items saved for {fmtDate(effectiveStart)} – {fmtDate(effectiveEnd)}
               </p>
             </div>
-            <div className="flex gap-3 mt-2">
+            <div className="flex flex-wrap justify-center gap-3 mt-2">
               <button
                 onClick={reset}
                 className="px-5 py-2.5 rounded-xl border border-neutral-300 text-sm font-semibold text-neutral-600 hover:bg-neutral-100 transition-colors"
@@ -483,9 +483,15 @@ export default function ZomatoImportPage() {
               </button>
               <button
                 onClick={() => router.push('/admin/zomato/analytics')}
-                className="px-5 py-2.5 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 transition-colors"
+                className="px-5 py-2.5 rounded-xl border border-neutral-300 text-sm font-semibold text-neutral-600 hover:bg-neutral-100 transition-colors"
               >
                 View Analytics
+              </button>
+              <button
+                onClick={() => router.push('/admin/zomato/reports')}
+                className="px-5 py-2.5 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 transition-colors"
+              >
+                Enter Payout &amp; View Report
               </button>
             </div>
           </div>

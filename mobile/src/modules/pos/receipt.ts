@@ -3,7 +3,9 @@
  * is made — even offline (WhatsApp queues it). Once the bill has synced, the
  * customer's bill link (with the official DAJAJ number) is added.
  */
-import { Alert, Linking, Share } from 'react-native';
+import { Alert, Platform, Share as RNShare } from 'react-native';
+import Share from 'react-native-share';
+import { billPdfName, saveBillPdf } from '@/modules/pos/billPdf';
 import { BACKEND_URL } from '@/config';
 import type { LocalBill } from '@/modules/pos/types';
 
@@ -44,27 +46,65 @@ function waNumber(mobile?: string): string {
   return digits.length === 10 ? `91${digits}` : digits;
 }
 
-/** Open WhatsApp with the receipt (to the customer's number if we have it). Falls back to the share sheet. */
+/**
+ * Share the bill PDF on WhatsApp.
+ * - Android: opens WhatsApp straight into the customer's chat (when we have
+ *   their number) with the PDF attached. Falls back to WhatsApp Business, then
+ *   the share sheet.
+ * - iOS: WhatsApp only accepts images directly, so the PDF goes through the
+ *   share sheet (WhatsApp is listed there); staff pick the chat.
+ */
 export async function shareOnWhatsApp(bill: LocalBill): Promise<void> {
-  const text = receiptText(bill);
-  const phone = waNumber(bill.customerMobile);
-  const url = phone ? `whatsapp://send?phone=${phone}&text=${encodeURIComponent(text)}` : `whatsapp://send?text=${encodeURIComponent(text)}`;
+  let path: string;
   try {
-    await Linking.openURL(url);
-  } catch {
-    try {
-      await Share.share({ message: text });
-    } catch {
-      Alert.alert('Could not share', 'WhatsApp is not available on this device.');
+    path = await saveBillPdf(bill);
+  } catch (e) {
+    Alert.alert('Could not make the bill PDF', e instanceof Error ? e.message : 'Try again.');
+    return;
+  }
+  const url = `file://${path}`;
+  const filename = billPdfName(bill).replace(/\.pdf$/, '');
+  const caption = `DAJAJ bill ${bill.billNo ?? ''} · ${rupees(bill.grandTotal)}`.replace('  ', ' ');
+  const phone = waNumber(bill.customerMobile);
+
+  if (Platform.OS === 'android') {
+    for (const social of [Share.Social.WHATSAPP, Share.Social.WHATSAPPBUSINESS]) {
+      try {
+        await Share.shareSingle({
+          social: social as never,
+          url,
+          type: 'application/pdf',
+          filename,
+          message: caption,
+          ...(phone ? { whatsAppNumber: phone } : {}),
+        } as Parameters<typeof Share.shareSingle>[0]);
+        return;
+      } catch {
+        // not installed — try the next one
+      }
     }
+  }
+  await openShareSheet(url, filename, caption);
+}
+
+/** Any app (SMS, email, print, Files…) — sends the PDF. */
+export async function shareAnywhere(bill: LocalBill): Promise<void> {
+  try {
+    const path = await saveBillPdf(bill);
+    await openShareSheet(`file://${path}`, billPdfName(bill).replace(/\.pdf$/, ''), receiptText(bill));
+  } catch {
+    // dismissed
   }
 }
 
-/** Any app (SMS, email, copy…). */
-export async function shareAnywhere(bill: LocalBill): Promise<void> {
+async function openShareSheet(url: string, filename: string, message: string): Promise<void> {
   try {
-    await Share.share({ message: receiptText(bill) });
+    await Share.open({ url, type: 'application/pdf', filename, failOnCancel: false, ...(Platform.OS === 'android' ? { message } : {}) });
   } catch {
-    // dismissed
+    try {
+      await RNShare.share({ message });
+    } catch {
+      Alert.alert('Could not share', 'No app available to share the bill.');
+    }
   }
 }

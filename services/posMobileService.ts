@@ -12,6 +12,10 @@ import {
 } from "firebase/firestore";
 import { buildMenuTree, getMenuNodes, type MenuTreeNode } from "@/lib/menu-builder";
 import type { Bill, BillItem } from "@/lib/firestore";
+import { computeBillTotals as computeSharedBillTotals, lineTotal } from "@/shared/pos/billTotals";
+import { istDateKey } from "@/shared/dates";
+
+export { istDateKey };
 
 /**
  * Server side of the staff app's offline-first POS.
@@ -51,24 +55,13 @@ export interface SyncedBill {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const UUIDish = /^[A-Za-z0-9-]{16,64}$/;
 
-/** YYYY-MM-DD of a moment in India time (business day). */
-export function istDateKey(d: Date): string {
-  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
 function newToken(): string {
   return globalThis.crypto.randomUUID();
 }
 
 /** Server recomputes every total from the items — the device's math is never trusted. */
 export function computeBillTotals(input: Pick<SyncPosBillInput, "items" | "deliveryCharge" | "discount" | "discountPercent">) {
-  const subtotal = round2(input.items.reduce((s, i) => s + i.itemTotal, 0));
-  const delivery = Math.max(0, input.deliveryCharge ?? 0);
-  const discount =
-    input.discountPercent && input.discountPercent > 0
-      ? round2((subtotal * Math.min(input.discountPercent, 100)) / 100)
-      : Math.max(0, input.discount ?? 0);
-  return { subtotal, delivery, discount, grandTotal: Math.max(0, round2(subtotal + delivery - discount)) };
+  return computeSharedBillTotals(input);
 }
 
 function validate(input: SyncPosBillInput): void {
@@ -76,7 +69,7 @@ function validate(input: SyncPosBillInput): void {
   if (!Array.isArray(input.items) || input.items.length === 0) throw new Error("A bill needs at least one item.");
   for (const item of input.items) {
     const addons = (item.addons ?? []).reduce((s, a) => s + (a.price || 0), 0);
-    if (!(item.qty > 0) || Math.abs(round2((item.basePrice + addons) * item.qty) - round2(item.itemTotal)) > 0.01) {
+    if (!(item.qty > 0) || Math.abs(lineTotal(item.basePrice, [addons], item.qty) - round2(item.itemTotal)) > 0.01) {
       throw new Error(`Item total doesn't add up for ${item.variant || item.name}.`);
     }
   }

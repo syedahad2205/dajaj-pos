@@ -221,7 +221,7 @@ function ClosingCard({ record }: { record: ClosingRecord }) {
 
 function FinanceClosingHistoryContent() {
   const { authenticated, loading, role } = requireFinanceAccess({ allowManager: true });
-  const hasFinanceAccess = authenticated && (role === "admin" || role === "financeManager" || role === "manager");
+  const hasFinanceAccess = authenticated && (role === "admin" || role === "manager");
 
   const [dateFrom, setDateFrom] = useState(firstDayOfThisMonth());
   const [dateTo, setDateTo] = useState(todayDateKey());

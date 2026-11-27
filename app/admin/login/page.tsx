@@ -7,7 +7,6 @@ import { ADMIN_BYPASS_CODE, hasAdminBypassSession, setAdminBypassSession } from 
 import { isAdminBypassAllowed } from "@/lib/devAuthShared";
 import { auth } from "@/lib/firebase";
 import { getAdminProfile, syncAdminProfile } from "@/services/adminService";
-import { getFinanceManagerProfile } from "@/services/financeManagerService";
 import { isActiveManager } from "@/services/managerService";
 import { MANAGER_HOME } from "@/lib/useRequireAuth";
 
@@ -35,9 +34,6 @@ function AdminLoginContent() {
       const adminProfile = await getAdminProfile(uid);
       if (adminProfile) return resolveRedirect("/admin");
 
-      const managerProfile = await getFinanceManagerProfile(uid);
-      if (managerProfile && managerProfile.active !== false) return resolveRedirect("/admin/finance");
-
       // Store Manager: Daily Closing, Transactions, POS, Bills.
       if (await isActiveManager(uid)) return resolveRedirect(MANAGER_HOME);
 
@@ -60,7 +56,7 @@ function AdminLoginContent() {
       const destination = await resolveRoleRedirect(user.uid);
       if (!destination) {
         await signOut(auth);
-        setError("This account is not registered for admin or Finance access.");
+        setError("This account is not an Admin or Manager.");
         return;
       }
 
@@ -90,7 +86,7 @@ function AdminLoginContent() {
       const destination = await resolveRoleRedirect(credential.user.uid);
       if (!destination) {
         await signOut(auth);
-        setError("This account is not registered for admin or Finance access.");
+        setError("This account is not an Admin or Manager.");
         return;
       }
 

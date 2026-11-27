@@ -33,7 +33,6 @@ const tabs = [
   { href: "/admin/finance/ai-chat", label: "🤖 AI Assistant" },
 ];
 
-const FINANCE_MANAGER_HIDDEN_TABS = new Set(["/admin/finance/owner-withdrawals", "/admin/finance/settings", "/admin/finance/ai-chat", "/admin/zomato", "/admin/swiggy"]);
 
 // Store Manager: only these Finance pages, plus the POS and Past Bills.
 const MANAGER_TABS = [
@@ -46,11 +45,7 @@ const MANAGER_TABS = [
 export default function FinanceNav({ role }: { role?: UserRole | null } = {}) {
   const pathname = usePathname();
   const visibleTabs =
-    role === "manager"
-      ? MANAGER_TABS
-      : role === "financeManager"
-        ? tabs.filter((tab) => !FINANCE_MANAGER_HIDDEN_TABS.has(tab.href))
-        : tabs;
+    role === "manager" ? MANAGER_TABS : tabs;
 
   return (
     <nav className="flex flex-wrap gap-1.5 sm:gap-2">

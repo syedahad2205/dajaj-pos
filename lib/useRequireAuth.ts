@@ -6,10 +6,8 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { hasAdminBypassSession } from "@/lib/devAuth";
 import { auth } from "@/lib/firebase";
 import { getAdminProfile } from "@/services/adminService";
-import { getFinanceManagerProfile } from "@/services/financeManagerService";
 import { isActiveManager } from "@/services/managerService";
-import { getPosStaffProfile, getPosStaffProfileByEmail } from "@/lib/firestore";
-import type { UserRole } from "@/lib/firebase";
+import type { AccessLevel, UserRole } from "@/lib/firebase";
 
 // Every finance/admin/pos page calls useRequireAuth independently, and none
 // of them share a layout — so navigating between, say, Daily Closing and
@@ -25,7 +23,7 @@ const roleResolutionCache = new Map<string, UserRole | null>();
 /** Where a store Manager lands when they open a Finance page that isn't theirs. */
 export const MANAGER_HOME = "/admin/finance/closing";
 
-export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?: boolean } = {}) {
+export function useRequireAuth(requiredRole?: AccessLevel, options: { allowManager?: boolean } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const [authenticated, setAuthenticated] = useState(false);
@@ -61,7 +59,7 @@ export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?
         setAuthenticated(false);
         setRole(null);
         const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
-        if (requiredRole === "admin" || requiredRole === "financeManager") router.push(`/admin/login${next}`);
+        if (requiredRole === "admin" || requiredRole === "finance") router.push(`/admin/login${next}`);
         else if (requiredRole === "pos") router.push(`/pos/login`);
         else router.push(`/login${next}`);
         setLoading(false);
@@ -71,7 +69,7 @@ export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?
       const cacheKey = `${user.uid}:${requiredRole ?? ""}`;
       const cachedRole = roleResolutionCache.get(cacheKey);
 
-      if (requiredRole === "financeManager") {
+      if (requiredRole === "finance") {
         // Only a granted role is ever cached (see roleResolutionCache above),
         // never a denial, so a cache hit here is always safe to trust.
         if (cachedRole) {
@@ -95,24 +93,17 @@ export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?
           setLoading(false);
           return;
         }
-        const managerProfile = await getFinanceManagerProfile(user.uid);
-        if ((!managerProfile || managerProfile.active === false) && (await isActiveManager(user.uid))) {
+        // Only two roles exist: Admin (above) and store Manager.
+        if (await isActiveManager(user.uid)) {
           roleResolutionCache.set(cacheKey, "manager");
           grantManagerOnFinancePage();
           return;
         }
-        if (!managerProfile || managerProfile.active === false) {
-          setAuthenticated(false);
-          setRole(null);
-          await signOut(auth);
-          const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
-          router.push(`/admin/login${next}`);
-          setLoading(false);
-          return;
-        }
-        roleResolutionCache.set(cacheKey, "financeManager");
-        setAuthenticated(true);
-        setRole("financeManager");
+        setAuthenticated(false);
+        setRole(null);
+        await signOut(auth);
+        const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
+        router.push(`/admin/login${next}`);
         setLoading(false);
         return;
       }
@@ -142,25 +133,11 @@ export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?
           setLoading(false);
           return;
         }
-        if (!user.email) {
-          await signOut(auth);
-          router.push("/pos/login");
-          setLoading(false);
-          return;
-        }
-        const posProfile = await getPosStaffProfileByEmail(user.email)
-                           ?? await getPosStaffProfile(user.uid);
-        if (!posProfile || posProfile.status !== "active") {
-          setAuthenticated(false);
-          setRole(null);
-          await signOut(auth);
-          router.push("/pos/login");
-          setLoading(false);
-          return;
-        }
-        roleResolutionCache.set(cacheKey, "pos");
-        setAuthenticated(true);
-        setRole("pos");
+        // Not an Admin or Manager — no POS access (POS-staff role removed).
+        setAuthenticated(false);
+        setRole(null);
+        await signOut(auth);
+        router.push("/pos/login");
         setLoading(false);
         return;
       }
@@ -168,9 +145,6 @@ export function useRequireAuth(requiredRole?: UserRole, options: { allowManager?
       if (cachedRole) {
         setAuthenticated(true);
         setRole(cachedRole);
-        if (requiredRole && cachedRole !== requiredRole) {
-          router.push(cachedRole === "admin" ? "/admin" : "/menu");
-        }
         setLoading(false);
         return;
       }

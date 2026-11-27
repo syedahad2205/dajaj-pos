@@ -5,25 +5,26 @@ import { requireAdmin } from "@/lib/roleGuard";
 
 const adminLinks = [
   {
-    href: "/admin/pos",
+    href: "/pos",
     title: "POS",
     description: "Open Point Of Sale",
   },
-  {
-    href: "/admin/riders",
-    title: "Delivery Partners",
-    description: "Manage rider accounts, availability, and active loads",
-  },
-  {
-    href: "/admin/delivery",
-    title: "Delivery Settings",
-    description: "Manage delivery zones and fees",
-  },
-  {
-    href: "/admin/orders",
-    title: "Order Management",
-    description: "View and manage customer orders",
-  },
+  // Parked for now (feature flags DELIVERY / ADMIN_ORDERS are off — routes 404):
+  // {
+  //   href: "/admin/riders",
+  //   title: "Delivery Partners",
+  //   description: "Manage rider accounts, availability, and active loads",
+  // },
+  // {
+  //   href: "/admin/delivery",
+  //   title: "Delivery Settings",
+  //   description: "Manage delivery zones and fees",
+  // },
+  // {
+  //   href: "/admin/orders",
+  //   title: "Order Management",
+  //   description: "View and manage customer orders",
+  // },
   {
     href: "/admin/finance/closing",
     title: "Finance",
@@ -62,7 +63,7 @@ export default function AdminDashboardPage() {
       <div className="mx-auto max-w-5xl space-y-4">
         <header className="rounded-[28px] border border-orange-200 bg-white p-6 shadow-sm">
           <h1 className="text-3xl font-black">Admin Dashboard</h1>
-          <p className="mt-2 text-sm text-slate-600">Manage store operations, delivery setup, and customer orders from one place.</p>
+          <p className="mt-2 text-sm text-slate-600">Manage store operations from one place.</p>
         </header>
 
         <section className="grid gap-4 md:grid-cols-3">

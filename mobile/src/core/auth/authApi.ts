@@ -3,7 +3,7 @@
  *
  * Firebase Authentication handles sign-in directly on the device
  * (signInWithEmailAndPassword). This call answers authorization:
- * which finance role the signed-in account holds (admin | financeManager)
+ * which staff role the signed-in account holds (admin | manager)
  * and what display name to show. Called right after sign-in and on session
  * restore.
  *
@@ -50,7 +50,7 @@ export async function whoami(idToken: string): Promise<WhoamiResult> {
   // a cryptic "Unexpected character" parse error.
   const rawBody = await response.text();
   let data:
-    | { success: true; uid: string; role: 'admin' | 'financeManager' | 'manager'; fullName: string; email: string | null }
+    | { success: true; uid: string; role: 'admin' | 'manager'; fullName: string; email: string | null }
     | { success: false; message: string };
   try {
     data = JSON.parse(rawBody);

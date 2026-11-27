@@ -3,13 +3,14 @@
  * return for cash), sync status — the DAJAJ number appears once synced —
  * and the next actions: share on WhatsApp, share elsewhere, start a new order.
  */
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '@/core/ui/components/Modal';
 import { colors, radius } from '@/core/ui/theme/colors';
 import { usePosStore } from '@/modules/pos/store';
 import { syncPosBills } from '@/modules/pos/sync';
 import { shareAnywhere, shareOnWhatsApp } from '@/modules/pos/receipt';
+import { saveBillPdf } from '@/modules/pos/billPdf';
 
 interface Props {
   clientBillId: string | null;
@@ -23,7 +24,36 @@ const rupees = (n: number) => `₹${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`;
 
 export function BillDoneSheet({ clientBillId, cashReceived, onClose, onNewOrder }: Props) {
   const bill = usePosStore((s) => s.bills.find((b) => b.clientBillId === clientBillId) ?? null);
+  const [mobile, setMobile] = useState('');
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    setMobile(bill?.customerMobile ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientBillId]);
+
+  // Keep a saved PDF of the bill on the device; rebuilt once it gets its DAJAJ number.
+  useEffect(() => {
+    if (bill) saveBillPdf(bill).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bill?.clientBillId, bill?.billNo, bill?.status]);
+
   if (!clientBillId || !bill) return null;
+
+  const saveMobile = (v: string) => {
+    const digits = v.replace(/[^\d+]/g, '');
+    setMobile(digits);
+    usePosStore.getState().updateBill(bill.clientBillId, { customerMobile: digits || undefined });
+  };
+  const run = async (fn: () => Promise<void>) => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      await fn();
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const status =
     bill.status === 'synced'
@@ -65,17 +95,27 @@ export function BillDoneSheet({ clientBillId, cashReceived, onClose, onNewOrder 
         ) : null}
       </ScrollView>
 
+      <Text style={styles.label}>Customer WhatsApp number (optional)</Text>
+      <TextInput
+        style={styles.input}
+        value={mobile}
+        onChangeText={saveMobile}
+        placeholder="10-digit mobile"
+        placeholderTextColor={colors.slate400}
+        keyboardType="phone-pad"
+        maxLength={15}
+      />
       <View style={styles.actions}>
-        <Pressable style={[styles.btn, styles.wa]} onPress={() => void shareOnWhatsApp(bill)}>
-          <Text style={styles.btnTextLight}>WhatsApp{bill.customerMobile ? ` ${bill.customerMobile}` : ''}</Text>
+        <Pressable style={[styles.btn, styles.wa, sharing && styles.busy]} disabled={sharing} onPress={() => void run(() => shareOnWhatsApp(bill))}>
+          <Text style={styles.btnTextLight}>{sharing ? 'Preparing PDF…' : `WhatsApp PDF${mobile ? ` · ${mobile}` : ''}`}</Text>
         </Pressable>
-        <Pressable style={[styles.btn, styles.secondary]} onPress={() => void shareAnywhere(bill)}>
+        <Pressable style={[styles.btn, styles.secondary]} disabled={sharing} onPress={() => void run(() => shareAnywhere(bill))}>
           <Text style={styles.btnTextDark}>Share…</Text>
         </Pressable>
       </View>
       {bill.status !== 'synced' ? (
         <Text style={styles.hint}>
-          {bill.status === 'failed' ? '' : 'The receipt can be shared now; the bill link is added once it syncs. '}
+          {bill.status === 'failed' ? '' : 'The bill can be shared now; its DAJAJ number and link are added once it syncs. '}
           <Text style={styles.link} onPress={() => void syncPosBills({ retryFailed: true })}>Sync now</Text>
         </Text>
       ) : null}
@@ -109,6 +149,9 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.slate900, flex: 0, marginTop: 4 },
   btnTextLight: { color: colors.white, fontWeight: '800', fontSize: 15 },
   btnTextDark: { color: colors.slate800, fontWeight: '800', fontSize: 15 },
+  label: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: colors.slate400, marginBottom: 4 },
+  input: { borderWidth: 2, borderColor: colors.slate200, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.slate900, marginBottom: 10 },
+  busy: { opacity: 0.6 },
   hint: { fontSize: 12, color: colors.slate500, marginBottom: 8 },
   link: { color: colors.orange600, fontWeight: '800' },
 });

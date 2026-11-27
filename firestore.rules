@@ -50,18 +50,13 @@ service cloud.firestore {
     }
 
     function isActivePosStaff() {
-      return isSignedIn()
-        && request.auth.token.email != null
-        && exists(posStaffPath())
-        && get(posStaffPath()).data.status == 'active';
+      // POS-staff role retired — only Admin and Manager exist.
+      return false;
     }
 
     function isInventoryManager() {
-      return isSignedIn()
-        && request.auth.token.email != null
-        && exists(posStaffPath())
-        && get(posStaffPath()).data.status == 'active'
-        && get(posStaffPath()).data.canManageInventory == true;
+      // POS-staff "inventory manager" retired — stock control is Admin-only.
+      return false;
     }
 
     function isAdminOrPosStaff() {
@@ -73,10 +68,8 @@ service cloud.firestore {
     }
 
     function isFinanceUser() {
-      return isSignedIn()
-        && request.auth.token.financeUser == true
-        && exists(/databases/$(database)/documents/finance_auth/$(request.auth.uid))
-        && get(/databases/$(database)/documents/finance_auth/$(request.auth.uid)).data.active == true;
+      // Daily Closing cashier logins (finance_auth) retired.
+      return false;
     }
 
     // Restricted Finance web role — a real Firebase Auth account (unlike
@@ -93,9 +86,9 @@ service cloud.firestore {
     // these same collections. Which Finance PAGES each role sees is decided by
     // the web app's page guards (Manager: Daily Closing + Transactions only).
     function isFinanceManager() {
-      return isManager() || (isSignedIn()
-        && exists(/databases/$(database)/documents/finance_managers/$(request.auth.uid))
-        && get(/databases/$(database)/documents/finance_managers/$(request.auth.uid)).data.get('active', true) != false);
+      // Finance-manager role retired; a store Manager keeps Finance collection
+      // access (Daily Closing + Transactions). Page scope is enforced by the app.
+      return isManager();
     }
 
     // STORE MANAGER — Firebase Auth (email), same login as Admin (/admin/login,
@@ -143,29 +136,8 @@ service cloud.firestore {
     // (status will be 'pending'). Only admins may approve/reject and manage inventory permissions.
     // A signed-in user may read their own doc to check approval status.
     match /pos_staff/{email} {
-      // Public read — it's just approval status, no sensitive data.
-      // Also needed for the pre-auth first-login check.
-      allow read: if true;
-
-      // Unauthenticated create for pending request submissions (no auth account yet).
-      // Only the request fields — a requester can't pre-grant themselves
-      // inventory rights or anything else an admin would normally set.
-      allow create: if request.resource.data.status == 'pending'
-                    && request.resource.data.email == email
-                    && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'createdAt']);
-
-      // Signed-in POS user may store THEIR OWN uid on first login — nothing
-      // else. Before this, they could also change `status` (self-approve a
-      // pending/rejected request) or `canManageInventory`; only an Admin may
-      // change those (rule below).
-      allow update: if isSignedIn()
-                    && request.auth.token.email != null
-                    && request.auth.token.email.lower() == email
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'updatedAt'])
-                    && request.resource.data.uid == request.auth.uid;
-
-      // Admin has full access including inventory permission management
-      allow write: if isAdmin();
+      // POS-staff role retired: old records stay for history, Admin only.
+      allow read, write: if isAdmin();
     }
 
     // ── POS Open Orders ───────────────────────────────────────────────────────

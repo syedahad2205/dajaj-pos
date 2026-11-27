@@ -125,7 +125,7 @@ export default function POSPage() {
 
   // ── Menu load ────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
+    if (!authenticated || (role !== 'admin' && role !== 'manager')) return;
     let cancelled = false;
     getMenuNodes().then((nodes) => {
       if (cancelled) return;
@@ -141,14 +141,14 @@ export default function POSPage() {
 
   // ── Subscribe to open orders ─────────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
+    if (!authenticated || (role !== 'admin' && role !== 'manager')) return;
     const unsub = subscribeToPosOpenOrders(setOpenOrders);
     return unsub;
   }, [authenticated, role]);
 
   // ── Subscribe to today's bills ───────────────────────────────────────────────
   useEffect(() => {
-    if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return;
+    if (!authenticated || (role !== 'admin' && role !== 'manager')) return;
     // Voided bills (replaced via Reopen & Edit) stay in the record but not in this list.
     const unsub = subscribeToTodaysBills((bills) => setTodayBills(bills.filter(isActiveBill)));
     return unsub;
@@ -405,7 +405,7 @@ export default function POSPage() {
   const handleLogout = async () => {
     clearAdminBypassSession();
     await signOut(auth);
-    router.push(role === 'pos' ? '/pos/login' : '/admin/login');
+    router.push(role === 'manager' ? '/pos/login' : '/admin/login');
   };
 
   // ── Derived ───────────────────────────────────────────────────────────────────
@@ -432,7 +432,7 @@ export default function POSPage() {
       </div>
     );
   }
-  if (!authenticated || (role !== 'admin' && role !== 'manager' && role !== 'pos')) return null;
+  if (!authenticated || (role !== 'admin' && role !== 'manager')) return null;
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (

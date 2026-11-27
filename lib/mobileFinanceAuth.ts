@@ -3,6 +3,7 @@ import { deleteApp, initializeServerApp } from "firebase/app";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getAdminAuth, getAdminFirestore } from "@/lib/firebaseAdmin";
+import type { StaffRole } from "@/shared/roles";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY!,
@@ -14,7 +15,7 @@ const firebaseConfig = {
 };
 
 /** Roles allowed to use the mobile Daily Closing app — mirrors the web gate. */
-export type MobileFinanceRole = "admin" | "financeManager" | "manager";
+export type MobileFinanceRole = StaffRole;
 
 /**
  * Result type for verifyFinanceAccessRequest().
@@ -31,9 +32,9 @@ export type VerifyResult =
  *
  * Checks, in order:
  * 1. admins/{uid} exists                      → role "admin"
- * 2. finance_managers/{uid} exists and active → role "financeManager"
- *    (absence of `active` counts as active, matching isFinanceManager()
- *    in firestore.rules which uses .get('active', true))
+ * 2. managers/{uid} exists and active         → role "manager"
+ *    (absence of `active` counts as active, matching isManager() in the rules)
+ * Only these two staff roles exist.
  *
  * This mirrors isAdminOrFinanceManager() in the Firestore rules as
  * defense-in-depth at the API route layer. Both must be kept in sync if
@@ -49,15 +50,6 @@ export async function resolveFinanceIdentity(uid: string): Promise<{
   if (adminSnap.exists) {
     const data = adminSnap.data() as { name?: string; fullName?: string } | undefined;
     return { role: "admin", fullName: data?.name ?? data?.fullName ?? "Admin" };
-  }
-
-  const managerSnap = await db.collection("finance_managers").doc(uid).get();
-  if (managerSnap.exists) {
-    const data = managerSnap.data() as { active?: boolean; name?: string; fullName?: string } | undefined;
-    // Absence of `active` means active — same convention as the rules
-    if (data?.active !== false) {
-      return { role: "financeManager", fullName: data?.name ?? data?.fullName ?? "Finance Manager" };
-    }
   }
 
   // Store Manager (managers/{uid}) — Daily Closing + POS. Mirrors isManager().

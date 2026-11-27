@@ -112,7 +112,7 @@ function SummaryRow({ label, value, emphasis, muted }: { label: string; value: s
 
 function FinanceClosingContent() {
   const { authenticated, loading, role } = requireFinanceAccess({ allowManager: true });
-  const hasFinanceAccess = authenticated && (role === "admin" || role === "financeManager" || role === "manager");
+  const hasFinanceAccess = authenticated && (role === "admin" || role === "manager");
   const canQuery = hasFinanceAccess;
   const today = todayDateKey();
   const searchParams = useSearchParams();
