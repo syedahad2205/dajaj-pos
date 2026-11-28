@@ -85,7 +85,7 @@ android {
         applicationId "com.thestappen.dajajinternal"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
+        versionCode 4
         versionName "1.0"
     }
     // Release signing (Google Play upload key). The key lives outside the repo:
