@@ -16,14 +16,15 @@ Dajaj is the owner's restaurant in Bengaluru. This repo is:
 |---|---|
 | Website | **Live** at commit `62c2bd6` (custom roles). Later local commit `09842ba` is only the app build bump. |
 | Firestore rules | **Published** 28 Nov 2026 (custom roles, `can(feature, access)`). |
-| iOS App Store | **Build 2 submitted for review** (Waiting for Review), version 1.0, **release = MANUAL** — do not release until Apple grants Unlisted distribution. |
+| iOS App Store | Build 2 got Guideline 2.1 "information needed" (28 Nov). **Resubmitted with build 3** + iPhone screen recording attached + full review notes → Waiting for Review. Version 1.0, **release = MANUAL** — do not release until Apple grants Unlisted distribution. (Resubmitting a rejected version: API PATCH fails; use App Store Connect version page → *Update Review* → *Resubmit to App Review*.) |
 | Unlisted distribution | Request submitted to Apple 27 Nov 2026 (India + UAE, ~10 staff). Waiting for Apple's email. |
-| iOS build 3 | Being archived/uploaded to TestFlight (roles + AI photo Quick entry). Not submitted to the App Store. |
-| Android | Builds and runs on the emulator (tested read-only). Not published anywhere yet. No Play Store listing. |
+| iOS build 3 | In TestFlight (roles + AI photo Quick entry); also the build now in App Review. |
+| Android | Play Console app **Dajaj Team** created (The Stappen personal account, app id 4972531938418940136). Internal testing track + tester list "Dajaj Team" (owner's Gmail). Signed release bundle `~/dajaj-build/android/DajajTeam-1.0-3.aab` (upload key `~/dajaj-build/signing/android/`, config read by `mobile/android/app/build.gradle`). Opt-in link once rolled out: https://play.google.com/apps/internaltest/4701689980697537577 |
 | Apple review login | `applereview@dajaj.in`, a **Manager** staff account (password set by the owner in App Store Connect → App Review). **Do not change its role while in review.** Pause it after approval (dajaj.in/admin/staff). |
 
 ### Open items / next steps
-1. When build 3 finishes processing: confirm it's in TestFlight (internal group "Dajaj Team"), owner tests the role screens and AI photo Quick entry on the phone.
+1. Play: upload the .aab to the Internal testing release (owner drags it in — no Play API key on this Mac), roll out, share the opt-in link. Build with `cd /Users/syed/dajaj-pos/mobile/android && ./gradlew bundleRelease` (bump versionCode first).
+1b. Test bill DAJAJ-000089 (₹200 cash, 28 Nov) came from the App Review recording — owner said they will void it.
 2. Test a **restricted staff role** end to end (create e.g. "Cashier" with POS only, give it to a test account — not the Apple review account) on web and app: hidden pages, "View only" notes, blocked edits.
 3. After Apple approves build 2 **and** grants Unlisted: release manually (App Store Connect API, see §4), share the private App Store link with staff, pause `applereview@dajaj.in`.
 4. Next App Store update = build 3 (or later) with roles + photo Quick entry. If build 2 is rejected, submit build 3 instead.
