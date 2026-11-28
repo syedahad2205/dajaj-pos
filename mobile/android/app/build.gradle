@@ -88,7 +88,22 @@ android {
         versionCode 3
         versionName "1.0"
     }
+    // Release signing (Google Play upload key). The key lives outside the repo:
+    // ~/dajaj-build/signing/android/keystore.properties (or DAJAJ_KEYSTORE_PROPERTIES).
+    // Without it, release builds fall back to the debug key (fine for local testing only).
+    def keystorePropsFile = file(System.getenv("DAJAJ_KEYSTORE_PROPERTIES") ?: "${System.getProperty('user.home')}/dajaj-build/signing/android/keystore.properties")
+    def keystoreProps = new Properties()
+    if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+
     signingConfigs {
+        if (keystorePropsFile.exists()) {
+            upload {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -101,9 +116,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig keystorePropsFile.exists() ? signingConfigs.upload : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
