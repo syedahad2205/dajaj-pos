@@ -41,7 +41,7 @@ import {
   type TelegramMessage,
   type TelegramUpdate,
 } from "@/lib/telegram/api";
-import { detectSheetTitleEdge } from "@/lib/geminiDailyClosingVision";
+import { detectSheetTitleEdge, parseQuantity } from "@/lib/geminiDailyClosingVision";
 import { readSalesScreenshot, type SalesPlatform } from "@/lib/geminiSalesScreenshot";
 import { analyzeDailyClosingImage } from "@/services/dailyClosingImageService";
 import {
@@ -54,7 +54,15 @@ import {
   updateDailyClosingSales,
   updateDailyClosingStock,
 } from "@/services/financeClosingService";
-import type { CashDepositType } from "@/lib/finance";
+import type { CashDepositType, FinanceAccount, FinancePaymentMethod } from "@/lib/finance";
+import { istDateKey } from "@/shared/dates";
+import type { Permissions } from "@/shared/features";
+import { interpretBotMessage, type ClosingOp, type EntryFields } from "@/lib/geminiBotIntent";
+import { EMPTY_AI_EXTRACTION, type AIExtractedPayment } from "@/lib/quickEntry";
+import { analyzeQuickEntryScreenshot, findDuplicateCandidates, pickDefaultAccount, saveQuickEntryTransaction } from "@/services/quickEntryService";
+import { matchPayeeRule } from "@/services/quickEntryPayeeRulesService";
+import { getFinanceAccounts } from "@/services/financeAccountsService";
+import { getExpenseCategories } from "@/services/financeCategoriesService";
 
 // ── Collections ────────────────────────────────────────────────────────────
 
@@ -113,6 +121,10 @@ interface Draft {
   deposits: DraftDeposit[];
   juiceLab: { revenue: number; collected: number } | null;
   stock: DraftStockRow[];
+  /** Every active stock item, in sheet order — lets a typed edit add a row the reader missed. */
+  stockItems?: Array<{ id: string; name: string }>;
+  /** Per item: yesterday's closing + order (only when yesterday has stock). */
+  expectedOpening?: Record<string, number | null>;
   shawarma: Record<string, number> | null;
   closingCash: number | null;
   upi: number | null;
@@ -132,6 +144,8 @@ interface Link {
   chatId: number;
   /** Set by /check: the next photo before this time is only read, never drafted. */
   checkUntil?: number | null;
+  /** Set by /entry: the next photo before this time is a receipt / payment to record. */
+  entryUntil?: number | null;
 }
 
 const db = (): AdminFirestore => getAdminFirestore();
@@ -301,21 +315,16 @@ const HELP = `<b>Dajaj bot</b>
 
 📷 <b>Daily closing</b>: send a photo of the Daily Closing &amp; Stock sheet. Then send PhonePe, Zomato and Swiggy screenshots, check the summary, and tap <b>Save closing</b>.
 
-<b>Change something before saving</b>
-<code>upi 5400</code> · <code>zomato 3200</code> · <code>swiggy 2100</code>
-<code>closing 300</code> (or <code>closing -300</code>)
-<code>juice 807 807</code> — Juice Lab revenue, cash taken
-<code>pigmi 500</code> (<code>pigmi 0</code> removes it)
-<code>edit 3 250</code> — expense 3 amount
-<code>cat 3 Vegetables</code> — expense 3 category
-<code>remove 3</code> — drop expense 3
-<code>add Oil 180 Anees</code> — category, amount, note
-Stock numbers can be fixed on the website before saving there.
+✏️ <b>Fix anything in plain words</b>, e.g.
+<i>Tandoori opening is 3</i> · <i>Zomato was 3200</i> · <i>remove the garlic line</i> · <i>closing cash 450</i> · <i>add oil 180 for Anees</i> · <i>khubbus roll 45</i>
+Short forms work too: <code>upi 5400</code> · <code>edit 3 250</code> · <code>tikka order 1</code> (chickens, like the sheet)
 
-🔍 <b>Check only</b>: send a sheet photo with the caption <code>check</code> (or send /check first). I read it and change nothing — for a day that's already closed, I list what differs from dajaj.in.
+💳 <b>Record an expense</b> (Quick entry): send a receipt or payment screenshot with the caption <code>entry</code>, or just type it — <i>paid 3240 to Sana Bakery for khuboos by UPI</i>. Check it, then tap <b>Save entry</b>.
+
+🔍 <b>Check only</b>: a sheet photo with the caption <code>check</code> — I read it and change nothing; for a closed day I list what differs from dajaj.in.
 
 /summary — show the closing again
-/cancel — throw this closing away (nothing saved)
+/cancel — throw away the expense or closing in progress (nothing saved)
 /status — which day is open
 /unlink — disconnect this Telegram account`;
 
@@ -452,6 +461,10 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
 
     const stockView = await getDailyClosingStockView(date, firestore);
     const lines = sheetToLines(extraction, stockView);
+    const stockItems = [...stockView.config.items]
+      .filter((i) => i.active)
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .map((i) => ({ id: i.id, name: i.name }));
 
     const draft: Draft = {
       uid: link.uid,
@@ -461,6 +474,8 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
       sheetOpening: extraction.openingBalance,
       categories: categories.map((c) => ({ id: c.id, name: c.name })),
       ...lines,
+      stockItems,
+      expectedOpening: stockView.hasPreviousStock ? stockView.expectedOpening : {},
       upi: null,
       zomato: null,
       swiggy: null,
@@ -732,7 +747,69 @@ function applyEdit(draft: Draft, text: string): string | null | "unknown" {
     draft.expenses.push({ label: note || cat.name, categoryId: cat.id, categoryName: cat.name, amount: n, remarks: note });
     return null;
   }
-  return "unknown";
+  if (cmd === "note") {
+    const i = indexOf(parts[1]);
+    if (i === null) return "Type the expense number and the note, e.g. <code>note 3 Onion</code>.";
+    draft.expenses[i].remarks = parts.slice(2).join(" ").slice(0, 200);
+    return null;
+  }
+  if (cmd === "shawarma") {
+    const key = ({ khubbusroll: "khubbusRoll", khubbusplate: "khubbusPlate", rumaliroll: "rumaliRoll", rumaliplate: "rumaliPlate" } as Record<string, string>)[
+      parts.slice(1, -1).join("").toLowerCase().replace(/[^a-z]/g, "")
+    ];
+    const n = parseAmount(parts[parts.length - 1]);
+    if (!key || n === null || n < 0) return "Type e.g. <code>shawarma khubbus roll 45</code>.";
+    draft.shawarma = { ...(draft.shawarma ?? {}), [key]: n };
+    return null;
+  }
+  return applyStockEdit(draft, text);
+}
+
+/**
+ * Stock fixes in plain words: "tandoori opening 3", "change Tandoori opening to 3",
+ * "tikka order 1" (chickens, like the sheet → 8 pieces), "alfaham closing 4½",
+ * "boneless clear". Returns "unknown" when the text names no stock item + column.
+ */
+function applyStockEdit(draft: Draft, text: string): string | null | "unknown" {
+  const items = draft.stockItems?.length ? draft.stockItems : draft.stock.map((r) => ({ id: r.itemId, name: r.itemName }));
+  const textKey = stockKey(text);
+  // Longest name first, so "Tandoori Kebab" wins over "Tandoori".
+  const item = [...items].sort((a, b) => stockKey(b.name).length - stockKey(a.name).length).find((i) => textKey.includes(stockKey(i.name)));
+  if (!item) return "unknown";
+
+  const lower = text.toLowerCase();
+  const clear = /\b(clear|blank|empty|remove|delete)\b/.test(lower);
+  const field = /\bopen(ing)?\b/.test(lower) ? "opening" : /\bclos(e|ing)\b/.test(lower) ? "closing" : /\border(ed)?\b/.test(lower) ? "order" : null;
+  if (!field && !clear) return `Say which column for ${esc(item.name)}: e.g. <code>${esc(item.name.toLowerCase())} opening 3</code>, <code>closing 2</code> or <code>order 1</code>.`;
+
+  let row = draft.stock.find((r) => r.itemId === item.id);
+  if (!row) {
+    row = { itemId: item.id, itemName: item.name, opening: null, closing: null, order: null, orderNote: null, expectedOpening: draft.expectedOpening?.[item.id] ?? null, mismatchReason: null };
+    const order = items.map((i) => i.id);
+    draft.stock.push(row);
+    draft.stock.sort((a, b) => order.indexOf(a.itemId) - order.indexOf(b.itemId));
+  }
+
+  if (clear && !field) {
+    row.opening = row.closing = row.order = null;
+    row.orderNote = null;
+  } else if (field) {
+    const tokens = text.match(/\d+(?:\.\d+)?(?:\s*\d+\/\d+)?[½¼¾]?|[½¼¾]/g);
+    const value = clear ? null : parseQuantity(tokens?.[tokens.length - 1] ?? "");
+    if (!clear && value === null) return `Type the number, e.g. <code>${esc(item.name.toLowerCase())} ${field} 3</code>.`;
+    if (field === "order") {
+      const perUnit = ORDER_PIECES_PER_UNIT[stockKey(item.name)];
+      row.order = value !== null && perUnit ? value * perUnit : value;
+      row.orderNote = value !== null && perUnit ? `${value} × ${perUnit} pieces` : null;
+    } else {
+      row[field] = value;
+    }
+  }
+
+  const expected = row.expectedOpening;
+  row.mismatchReason = expected !== null && row.opening !== null && Math.abs(expected - row.opening) > 0.001 ? STOCK_MISMATCH_REASON : null;
+  if (row.opening === null && row.closing === null && row.order === null) draft.stock = draft.stock.filter((r) => r !== row);
+  return null;
 }
 
 // ── Save ───────────────────────────────────────────────────────────────────
@@ -821,6 +898,344 @@ async function saveClosing(chatId: number, link: Link, fullName: string): Promis
   }
 }
 
+// ── Plain-words corrections (AI) ───────────────────────────────────────────
+
+/** The draft as plain text, for the AI to work out which line a correction means. */
+function closingContext(draft: Draft): string {
+  const lines = [`Date: ${draft.date}`];
+  draft.expenses.forEach((e, i) => lines.push(`Expense ${i + 1}: ${e.categoryName ?? "no category"}${e.remarks ? ` (${e.remarks})` : ""} ₹${e.amount ?? "?"}`));
+  for (const d of draft.deposits) lines.push(`${d.typeLabel} deposit ₹${d.amount ?? "?"}`);
+  lines.push(`Juice Lab: ${draft.juiceLab ? `revenue ₹${draft.juiceLab.revenue}, cash taken ₹${draft.juiceLab.collected}` : "none"}`);
+  for (const r of draft.stock) lines.push(`Stock ${r.itemName}: opening ${r.opening ?? "-"}, closing ${r.closing ?? "-"}, order ${r.order ?? "-"}`);
+  if (draft.shawarma) lines.push(`Shawarma: ${Object.entries(draft.shawarma).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  lines.push(`UPI ${draft.upi ?? "missing"}, Zomato ${draft.zomato ?? "missing"}, Swiggy ${draft.swiggy ?? "missing"}, closing cash ${draft.closingCash ?? "missing"}`);
+  return lines.join("\n");
+}
+
+/** One AI action → the matching typed command, so it goes through the same checks. */
+function opToCommand(op: ClosingOp): string {
+  switch (op.op) {
+    case "set_sales": return `${op.platform} ${op.amount}`;
+    case "set_closing_cash": return `closing ${op.amount}`;
+    case "set_juice": return `juice ${op.revenue} ${op.collected}`;
+    case "set_pigmi": return `pigmi ${op.amount}`;
+    case "set_expense_amount": return `edit ${op.index} ${op.amount}`;
+    case "set_expense_category": return `cat ${op.index} ${op.category}`;
+    case "set_expense_note": return `note ${op.index} ${op.note}`;
+    case "remove_expense": return `remove ${op.index}`;
+    case "add_expense": return `add ${op.category} ${op.amount}${op.note ? ` ${op.note}` : ""}`;
+    case "set_stock": return `${op.item} ${op.field} ${op.value}`;
+    case "clear_stock": return `${op.item} clear`;
+    case "set_shawarma": return `shawarma ${op.key} ${op.value}`;
+  }
+}
+
+/** Applies the AI's corrections to the draft; removals last (highest number first) so numbers don't shift. */
+async function applyClosingOps(chatId: number, ops: ClosingOp[]): Promise<void> {
+  const ordered = [
+    ...ops.filter((o) => o.op !== "remove_expense"),
+    ...ops.filter((o): o is Extract<ClosingOp, { op: "remove_expense" }> => o.op === "remove_expense").sort((a, b) => b.index - a.index),
+  ];
+  const done: string[] = [];
+  const failed: string[] = [];
+  const updated = await updateDraft(chatId, (d) => {
+    for (const op of ordered) {
+      const command = opToCommand(op);
+      const result = applyEdit(d, command);
+      if (result === null) done.push(command);
+      else failed.push(`${command} — ${result === "unknown" ? "not understood" : result}`);
+    }
+  });
+  if (!updated) return;
+  const lines: string[] = [];
+  if (done.length) lines.push("✏️ Changed:", ...done.map((c) => `• <code>${esc(c)}</code>`));
+  if (failed.length) lines.push("Couldn't change:", ...failed.map((f) => `• ${f}`));
+  if (lines.length) await sendMessage(chatId, lines.join("\n"));
+  if (done.length) await showSummary(chatId, updated);
+}
+
+// ── Recording an expense (Quick entry) ─────────────────────────────────────
+
+const ENTRIES = "telegram_entries"; // {chatId} → PendingEntry
+const ENTRY_WINDOW_MS = 10 * 60 * 1000;
+
+interface PendingEntry {
+  uid: string;
+  createdAt: number;
+  amount: number | null;
+  date: string;
+  time: string;
+  accountId: string | null;
+  payee: string;
+  categoryId: string | null;
+  paymentMethod: FinancePaymentMethod | null;
+  referenceNumber: string;
+  notes: string;
+  failedPayment: boolean;
+  aiExtracted: AIExtractedPayment;
+  matchedPayeeRuleId: string | null;
+  duplicates: Array<{ date: string; time: string; amount: number; description: string }>;
+  accounts: Array<{ id: string; name: string }>;
+  categories: Array<{ id: string; name: string }>;
+  messageId: number | null;
+}
+
+/** Caption that marks a photo as a receipt / payment to record: "entry", "expense", "receipt", "bill", "paid". */
+function wantsEntry(caption: string | undefined): boolean {
+  return /^\s*\/?(entry|expense|receipt|bill|payment|paid)\b/i.test(caption ?? "");
+}
+
+const nowIstTime = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(11, 16);
+const byName = <T extends { name: string }>(list: T[], name: string | null): T | null => {
+  const needle = name?.trim().toLowerCase();
+  if (!needle) return null;
+  return list.find((x) => x.name.toLowerCase() === needle) ?? list.find((x) => x.name.toLowerCase().includes(needle) || needle.includes(x.name.toLowerCase())) ?? null;
+};
+
+async function getEntry(chatId: number): Promise<PendingEntry | null> {
+  const snap = await db().collection(ENTRIES).doc(String(chatId)).get();
+  return snap.exists ? (snap.data() as PendingEntry) : null;
+}
+
+const entryProblems = (e: PendingEntry): string[] =>
+  [
+    e.amount === null || e.amount <= 0 ? "Amount is missing — say e.g. \"amount 3240\"" : null,
+    !e.categoryId ? `Pick a category — say e.g. "category ${e.categories[0]?.name ?? "Vegetables"}"` : null,
+    !e.accountId ? `Which account was it paid from? Say e.g. "from ${e.accounts[0]?.name ?? "Cash"}"` : null,
+    e.failedPayment ? "This payment shows as FAILED — it can't be recorded" : null,
+  ].filter((p): p is string => p !== null);
+
+function entryContext(e: PendingEntry): string {
+  const cat = e.categories.find((c) => c.id === e.categoryId)?.name ?? "not picked";
+  const acc = e.accounts.find((a) => a.id === e.accountId)?.name ?? "not picked";
+  return `Amount ₹${e.amount ?? "?"}, paid to ${e.payee || "?"}, category ${cat}, from account ${acc}, method ${e.paymentMethod ?? "?"}, date ${e.date} ${e.time}, notes ${e.notes || "-"}`;
+}
+
+async function showEntry(chatId: number, e: PendingEntry): Promise<void> {
+  if (e.messageId) await clearButtons(chatId, e.messageId);
+  const cat = e.categories.find((c) => c.id === e.categoryId)?.name;
+  const acc = e.accounts.find((a) => a.id === e.accountId)?.name;
+  const lines = [
+    "💳 <b>New expense</b> (Quick entry)",
+    `Amount: <b>${e.amount === null ? "⚠️ missing" : rupees(e.amount)}</b>`,
+    `Paid to: ${e.payee ? esc(e.payee) : "—"}`,
+    `Category: ${cat ? esc(cat) : "⚠️ not picked"}`,
+    `From account: ${acc ? esc(acc) : "⚠️ not picked"}`,
+    `Method: ${e.paymentMethod ? esc(e.paymentMethod.replace("_", " ").toUpperCase()) : "—"}${e.referenceNumber ? ` · Ref ${esc(e.referenceNumber)}` : ""}`,
+    `Date: ${esc(dayLabel(e.date))}, ${esc(e.time)}`,
+  ];
+  if (e.notes) lines.push(`Note: ${esc(e.notes)}`);
+  if (e.duplicates.length) {
+    lines.push("", "⚠️ <b>Possible duplicate</b> — already recorded:");
+    for (const d of e.duplicates.slice(0, 3)) lines.push(`• ${esc(dayLabel(d.date))} ${esc(d.time)} · ${rupees(d.amount)} · ${esc(d.description)}`);
+  }
+  const todo = entryProblems(e);
+  if (todo.length) lines.push("", "<b>Still needed</b>", ...todo.map((t) => `• ${esc(t)}`));
+  lines.push("", "Change anything by just saying it, e.g. \"from cash\", \"category oil\", \"it was yesterday\".");
+  const keyboard: InlineKeyboard = todo.length
+    ? [[{ text: "Cancel", callback_data: "entry_cancel" }]]
+    : [[{ text: e.duplicates.length ? "✅ Save anyway" : "✅ Save entry", callback_data: "entry_save" }], [{ text: "Cancel", callback_data: "entry_cancel" }]];
+  const sent = await sendMessage(chatId, lines.join("\n"), keyboard);
+  await db().collection(ENTRIES).doc(String(chatId)).set({ ...e, messageId: sent.message_id });
+}
+
+async function duplicatesFor(amount: number | null, date: string, ref: string | null, firestore: Parameters<typeof findDuplicateCandidates>[3]) {
+  if (!amount) return [];
+  const found = await findDuplicateCandidates(amount, date, ref, firestore);
+  return found.map((d) => ({ date: d.date, time: d.time, amount: d.amount, description: d.description }));
+}
+
+/** Receipt / payment screenshot → the same reader as the app's Quick entry. */
+async function startEntryFromPhoto(chatId: number, link: Link, fullName: string, fileId: string): Promise<void> {
+  await sendMessage(chatId, "💳 Reading the payment… a few seconds.");
+  await sendTyping(chatId);
+  const { data } = await downloadFile(fileId);
+  const image = await sharp(data).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  const { firestore, cleanup } = await firestoreAsStaff(link.uid);
+  try {
+    const r = await analyzeQuickEntryScreenshot({ base64Data: image.toString("base64"), mimeType: "image/jpeg", userId: link.uid, userName: fullName }, firestore);
+    const x = r.extracted;
+    if (r.aiError && !x.amount) await sendMessage(chatId, `⚠️ ${esc(r.aiError)} You can still type the details.`);
+    const entry: PendingEntry = {
+      uid: link.uid,
+      createdAt: Date.now(),
+      amount: x.amount,
+      date: x.date ?? istDateKey(),
+      time: x.time ?? nowIstTime(),
+      accountId: r.defaultAccountId,
+      payee: x.payee ?? "",
+      categoryId: r.matchedCategoryId,
+      paymentMethod: x.paymentMethod,
+      referenceNumber: x.referenceNumber ?? "",
+      notes: "",
+      failedPayment: x.status === "failed",
+      aiExtracted: x,
+      matchedPayeeRuleId: r.matchedPayeeRuleId,
+      duplicates: r.duplicates.map((d) => ({ date: d.date, time: d.time, amount: d.amount, description: d.description })),
+      accounts: r.accounts.filter((a) => a.status === "active").map((a) => ({ id: a.id, name: a.name })),
+      categories: r.categories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name })),
+      messageId: null,
+    };
+    await showEntry(chatId, entry);
+  } finally {
+    await cleanup();
+  }
+}
+
+/** "paid 3240 to Sana Bakery for khuboos by UPI" → a Quick entry to confirm. */
+async function startEntryFromText(chatId: number, link: Link, fields: EntryFields, firestore: Parameters<typeof findDuplicateCandidates>[3], lists: { accounts: FinanceAccount[]; categories: Array<{ id: string; name: string }> }): Promise<void> {
+  const accounts = lists.accounts.filter((a) => a.status === "active");
+  const rule = fields.payee ? await matchPayeeRule(fields.payee, firestore) : null;
+  const category = rule ? lists.categories.find((c) => c.id === rule.categoryId) ?? null : byName(lists.categories, fields.category);
+  const account = byName(accounts, fields.account) ?? (fields.paymentMethod === "cash" ? byName(accounts, "cash") : null) ?? pickDefaultAccount(lists.accounts);
+  const date = fields.date ?? istDateKey();
+  const entry: PendingEntry = {
+    uid: link.uid,
+    createdAt: Date.now(),
+    amount: fields.amount,
+    date,
+    time: fields.time ?? nowIstTime(),
+    accountId: account?.id ?? null,
+    payee: fields.payee ?? "",
+    categoryId: category?.id ?? null,
+    paymentMethod: fields.paymentMethod,
+    referenceNumber: fields.referenceNumber ?? "",
+    notes: [fields.notes, "via Telegram"].filter(Boolean).join(" · "),
+    failedPayment: false,
+    aiExtracted: {
+      ...EMPTY_AI_EXTRACTION,
+      amount: fields.amount,
+      date,
+      time: fields.time,
+      paymentMethod: fields.paymentMethod,
+      payee: fields.payee,
+      referenceNumber: fields.referenceNumber,
+      notes: fields.notes,
+      suggestedCategory: fields.category,
+      readable: true,
+      confidence: 1,
+    },
+    matchedPayeeRuleId: rule?.id ?? null,
+    duplicates: await duplicatesFor(fields.amount, date, fields.referenceNumber, firestore),
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+    categories: lists.categories,
+    messageId: null,
+  };
+  await showEntry(chatId, entry);
+}
+
+async function editEntry(chatId: number, entry: PendingEntry, fields: EntryFields, firestore: Parameters<typeof findDuplicateCandidates>[3]): Promise<void> {
+  const changed: string[] = [];
+  if (fields.amount !== null) { entry.amount = fields.amount; changed.push(`amount ${rupees(fields.amount)}`); }
+  if (fields.payee) { entry.payee = fields.payee; changed.push(`paid to ${fields.payee}`); }
+  if (fields.category) {
+    const c = byName(entry.categories, fields.category);
+    if (c) { entry.categoryId = c.id; changed.push(`category ${c.name}`); } else changed.push(`⚠️ no category like "${fields.category}"`);
+  }
+  if (fields.account) {
+    const a = byName(entry.accounts, fields.account);
+    if (a) { entry.accountId = a.id; changed.push(`from ${a.name}`); } else changed.push(`⚠️ no account like "${fields.account}"`);
+  }
+  if (fields.paymentMethod) { entry.paymentMethod = fields.paymentMethod; changed.push(`method ${fields.paymentMethod}`); }
+  if (fields.date) { entry.date = fields.date; changed.push(`date ${dayLabel(fields.date)}`); }
+  if (fields.time) { entry.time = fields.time; changed.push(`time ${fields.time}`); }
+  if (fields.notes) { entry.notes = fields.notes; changed.push("note"); }
+  if (fields.referenceNumber) { entry.referenceNumber = fields.referenceNumber; changed.push(`ref ${fields.referenceNumber}`); }
+  if (!changed.length) {
+    await sendMessage(chatId, "I didn't catch what to change. Say e.g. \"from cash\", \"category oil\" or \"amount 300\".");
+    return;
+  }
+  if (fields.amount !== null || fields.date) entry.duplicates = await duplicatesFor(entry.amount, entry.date, entry.referenceNumber || null, firestore);
+  await sendMessage(chatId, `✏️ Changed: ${esc(changed.join(", "))}`);
+  await showEntry(chatId, entry);
+}
+
+async function saveEntry(chatId: number, link: Link, fullName: string): Promise<void> {
+  const entry = await getEntry(chatId);
+  if (!entry) {
+    await sendMessage(chatId, "There's no expense waiting to be saved.");
+    return;
+  }
+  if (entry.messageId) await clearButtons(chatId, entry.messageId);
+  if (entryProblems(entry).length) {
+    await showEntry(chatId, entry);
+    return;
+  }
+  const { firestore, cleanup } = await firestoreAsStaff(link.uid);
+  try {
+    const { transaction } = await saveQuickEntryTransaction(
+      {
+        amount: entry.amount as number,
+        date: entry.date,
+        time: entry.time,
+        accountId: entry.accountId as string,
+        payee: entry.payee,
+        categoryId: entry.categoryId as string,
+        paymentMethod: entry.paymentMethod,
+        referenceNumber: entry.referenceNumber,
+        notes: entry.notes,
+        aiExtracted: entry.aiExtracted,
+        matchedPayeeRuleId: entry.matchedPayeeRuleId,
+        duplicateOverridden: entry.duplicates.length > 0,
+      },
+      link.uid,
+      fullName,
+      firestore,
+    );
+    await db().collection(ENTRIES).doc(String(chatId)).delete();
+    await sendMessage(
+      chatId,
+      `✅ Saved: ${esc(transaction.description)} — ${rupees(transaction.amount)} from ${esc(transaction.fromAccountName ?? "")} (${esc(transaction.categoryName ?? "")}), ${esc(dayLabel(transaction.date))}.`,
+    );
+  } catch (error) {
+    await sendMessage(chatId, `❌ Couldn't save: ${esc(error instanceof Error ? error.message : String(error))}`);
+    await showEntry(chatId, entry);
+  } finally {
+    await cleanup();
+  }
+}
+
+async function cancelEntry(chatId: number, entry: PendingEntry): Promise<void> {
+  if (entry.messageId) await clearButtons(chatId, entry.messageId);
+  await db().collection(ENTRIES).doc(String(chatId)).delete();
+  await sendMessage(chatId, "Expense cancelled. Nothing was saved.");
+}
+
+/** Free text that isn't a typed command: let the AI work out what they mean. */
+async function handleFreeText(chatId: number, link: Link, perms: Permissions, text: string, draft: Draft | null, entry: PendingEntry | null): Promise<void> {
+  await sendTyping(chatId);
+  const { firestore, cleanup } = await firestoreAsStaff(link.uid);
+  try {
+    const [accounts, categories] = await Promise.all([getFinanceAccounts({}, firestore), draft ? Promise.resolve(null) : getExpenseCategories({}, firestore)]);
+    const categoryList = draft?.categories ?? (categories ?? []).filter((c) => c.active).map((c) => ({ id: c.id, name: c.name }));
+    const stockItems = draft?.stockItems?.map((i) => i.name) ?? draft?.stock.map((r) => r.itemName) ?? [];
+    const intent = await interpretBotMessage(text, {
+      today: istDateKey(),
+      closing: draft ? closingContext(draft) : null,
+      entry: entry ? entryContext(entry) : null,
+      expenseCategories: (entry?.categories ?? categoryList).map((c) => c.name),
+      accounts: accounts.filter((a) => a.status === "active").map((a) => a.name),
+      stockItems,
+    });
+
+    if (intent.intent === "entry_edit" && entry && intent.entry) {
+      await editEntry(chatId, entry, intent.entry, firestore);
+    } else if (intent.intent === "closing_edit" && intent.closingOps.length) {
+      if (!draft) await sendMessage(chatId, "There's no Daily Closing open. Send the sheet photo to start one.");
+      else if (!can(perms, "dailyClosing", "write")) await sendMessage(chatId, "Your Dajaj role can't change the Daily Closing.");
+      else await applyClosingOps(chatId, intent.closingOps);
+    } else if (intent.intent === "new_entry" && intent.entry) {
+      if (!can(perms, "quickEntry", "write")) await sendMessage(chatId, "Your Dajaj role can't record expenses (Quick entry).");
+      else if (entry) await sendMessage(chatId, "Save or cancel the expense above first, then send the next one.");
+      else await startEntryFromText(chatId, link, intent.entry, firestore, { accounts, categories: categoryList });
+    } else {
+      await sendMessage(chatId, `${intent.note ? `${esc(intent.note)}\n\n` : ""}I can fix the Daily Closing or record an expense. Type /help to see examples.`);
+    }
+  } finally {
+    await cleanup();
+  }
+}
+
 // ── Entry point ────────────────────────────────────────────────────────────
 
 /** Records the update id; false if this update was already handled (Telegram retried it). */
@@ -833,8 +1248,8 @@ async function firstTimeSeen(updateId: number): Promise<boolean> {
   }
 }
 
-/** Checks the sender is a linked, active staff member allowed to fill the Daily Closing. */
-async function authorize(chatId: number, telegramUserId: number): Promise<{ link: Link; fullName: string } | null> {
+/** Checks the sender is a linked, active staff member. What they may do is checked per action (Daily Closing / Quick entry). */
+async function authorize(chatId: number, telegramUserId: number): Promise<{ link: Link; fullName: string; perms: Permissions } | null> {
   const link = await getLink(telegramUserId);
   if (!link) {
     await sendMessage(chatId, "This bot is for Dajaj staff. Ask the owner to send you a link from Staff &amp; Roles on dajaj.in.");
@@ -845,11 +1260,11 @@ async function authorize(chatId: number, telegramUserId: number): Promise<{ link
     await sendMessage(chatId, "Your Dajaj access is paused or removed, so I can't do anything for you.");
     return null;
   }
-  if (!can(access.perms, "dailyClosing", "write")) {
-    await sendMessage(chatId, "Your Dajaj role can't fill the Daily Closing. Ask the owner to change your role.");
+  if (!can(access.perms, "dailyClosing", "write") && !can(access.perms, "quickEntry", "write")) {
+    await sendMessage(chatId, "Your Dajaj role can't fill the Daily Closing or record expenses. Ask the owner to change your role.");
     return null;
   }
-  return { link, fullName: access.fullName };
+  return { link, fullName: access.fullName, perms: access.perms };
 }
 
 async function handleMessage(message: TelegramMessage): Promise<void> {
@@ -870,10 +1285,23 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
 
   const who = await authorize(chatId, from.id);
   if (!who) return;
-  const { link, fullName } = who;
+  const { link, fullName, perms } = who;
+  const canClose = can(perms, "dailyClosing", "write");
+  const canEntry = can(perms, "quickEntry", "write");
 
   const fileId = imageFileId(message);
   if (fileId) {
+    if (wantsEntry(message.caption) || (link.entryUntil ?? 0) > Date.now()) {
+      if (link.entryUntil) await db().collection(LINKS).doc(String(from.id)).update({ entryUntil: null });
+      if (!canEntry) await sendMessage(chatId, "Your Dajaj role can't record expenses (Quick entry).");
+      else if (await getEntry(chatId)) await sendMessage(chatId, "Save or cancel the expense above first, then send the next one.");
+      else await startEntryFromPhoto(chatId, link, fullName, fileId);
+      return;
+    }
+    if (!canClose) {
+      await sendMessage(chatId, "To record a payment, send the photo with the caption <code>entry</code>.");
+      return;
+    }
     if (wantsCheck(message.caption) || (link.checkUntil ?? 0) > Date.now()) {
       if (link.checkUntil) await db().collection(LINKS).doc(String(from.id)).update({ checkUntil: null });
       await checkSheet(chatId, link, fileId);
@@ -895,6 +1323,11 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     await sendMessage(chatId, "🔍 Check only: send the sheet photo now. I'll read it and change nothing.");
     return;
   }
+  if (lower === "/entry" || lower === "entry") {
+    await db().collection(LINKS).doc(String(from.id)).update({ entryUntil: Date.now() + ENTRY_WINDOW_MS });
+    await sendMessage(chatId, "💳 Send the receipt or payment screenshot now — or just type it, e.g. <i>paid 3240 to Sana Bakery for khuboos by UPI</i>.");
+    return;
+  }
   if (lower === "/unlink") {
     await db().collection(LINKS).doc(String(from.id)).delete();
     await deleteDraft(chatId);
@@ -913,18 +1346,23 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     return;
   }
 
-  const draft = await getDraft(chatId);
+  const [draft, entry] = await Promise.all([getDraft(chatId), getEntry(chatId)]);
   if (lower === "/cancel" || lower === "cancel") {
-    if (draft) await cancelDraft(chatId, draft);
+    // The expense is the newer, smaller thing — cancel it first.
+    if (entry) await cancelEntry(chatId, entry);
+    else if (draft) await cancelDraft(chatId, draft);
     else await sendMessage(chatId, "Nothing to cancel.");
     return;
   }
-  if (!draft) {
-    await sendMessage(chatId, "Send a photo of the Daily Closing &amp; Stock sheet to start. Type /help to see everything I can do.");
+  if (lower === "/summary" || lower === "summary") {
+    if (draft) await showSummary(chatId, draft);
+    else await sendMessage(chatId, "There's no Daily Closing open. Send the sheet photo to start one.");
     return;
   }
-  if (lower === "/summary" || lower === "summary") {
-    await showSummary(chatId, draft);
+  if (!text) return;
+  // An expense waiting for confirmation, or no closing open: plain words go to the AI.
+  if (entry || !draft || !canClose) {
+    await handleFreeText(chatId, link, perms, text, draft && canClose ? draft : null, entry);
     return;
   }
 
@@ -934,7 +1372,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   });
   const result = outcome.result;
   if (result === "unknown") {
-    await sendMessage(chatId, "I didn't understand that. Type /help to see the commands.");
+    await handleFreeText(chatId, link, perms, text, updated ?? draft, null);
     return;
   }
   if (result) {
@@ -962,8 +1400,15 @@ async function handleCallback(query: TelegramCallbackQuery): Promise<void> {
   if (!chatId) return;
   const who = await authorize(chatId, query.from.id);
   if (!who) return;
-  if (query.data === "save") {
-    await saveClosing(chatId, who.link, who.fullName);
+  if (query.data === "entry_save") {
+    await saveEntry(chatId, who.link, who.fullName);
+  } else if (query.data === "entry_cancel") {
+    const entry = await getEntry(chatId);
+    if (entry) await cancelEntry(chatId, entry);
+    else if (query.message) await clearButtons(chatId, query.message.message_id);
+  } else if (query.data === "save") {
+    if (!can(who.perms, "dailyClosing", "write")) await sendMessage(chatId, "Your Dajaj role can't save the Daily Closing.");
+    else await saveClosing(chatId, who.link, who.fullName);
   } else if (query.data === "cancel") {
     const draft = await getDraft(chatId);
     if (draft) await cancelDraft(chatId, draft);

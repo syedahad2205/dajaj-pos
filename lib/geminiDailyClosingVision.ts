@@ -103,6 +103,16 @@ export interface SheetStockItem {
   name: string;
 }
 
+/**
+ * The answer's key for one stock row: its position on the sheet plus its
+ * name, e.g. "row5_Tandoori_Kebab". Readable keys in sheet order (pinned with
+ * propertyOrdering) keep each row's numbers with that row. With the items'
+ * internal ids as keys, Gemini returned them in alphabetical id order and the
+ * values slid into the wrong rows (Tandoori Kebab's numbers landed on Boneless).
+ * stockItems must be in sheet (display) order.
+ */
+const slotKey = (item: SheetStockItem, index: number) => `row${index + 1}_${item.name.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}`;
+
 function buildCountsPrompt(stockItems: SheetStockItem[]): string {
   return `${SHEET_INTRO}
 
@@ -110,7 +120,7 @@ In THIS request read ONLY three things: the JUICE LAB row, "2. DAILY STOCK" and 
 
 Return:
 - "juiceLab": the JUICE LAB row (between "OUTSTANDING / CLOSING" and "FINAL OUTSTANDING / CLOSING"). Juice Lab is a separate juice counter that sells through DAJAJ's till and UPI: REVENUE = Juice Lab's sales for the day, COLLECTED = cash Juice Lab took from the drawer, PENDING = what is still owed to Juice Lab (paid later from UPI). Normally REVENUE = COLLECTED + PENDING, so use that to double-check your reading. Return "revenue", "collected", "pending" — each the handwritten number, or null if blank or a dash (a dash in PENDING means nothing is pending). Return juiceLab null if the whole row is blank.
-- "stock": the "2. DAILY STOCK" table. It has exactly one slot per item row — fill each slot from that item's row: ${stockItems.map((i) => `"${i.id}" = ${i.name}`).join(", ")}. For each: "opening", "closing", "order" = the handwritten value in that column of that row, COPIED AS TEXT exactly as written — e.g. "21", "7½", "1 1/2", "¼" — or null if blank or a dash. Read along each row; keep each value in its own column. Use null for the whole slot if the row isn't on the sheet. Values can be fractions — look carefully, a small fraction next to a digit is easy to miss ("7" with a small "1/2" beside it is "7½"). Never convert fractions to decimals.
+- "stock": the "2. DAILY STOCK" table. It has exactly one slot per item row — the printed rows are, top to bottom: ${stockItems.map((item, i) => `"${slotKey(item, i)}" = row ${i + 1}, ${item.name}`).join("; ")}. Fill each slot ONLY from its own row — find the printed item name in the ITEM column and read across that same line. Rows with nothing written stay null even when the row below has numbers. For each: "opening", "closing", "order" = the handwritten value in that column of that row, COPIED AS TEXT exactly as written — e.g. "21", "7½", "1 1/2", "¼" — or null if blank or a dash. Read along each row; keep each value in its own column. Use null for the whole slot if the row isn't on the sheet. Values can be fractions — look carefully, a small fraction next to a digit is easy to miss ("7" with a small "1/2" beside it is "7½"). Never convert fractions to decimals.
 - "shawarma": "3. TOTAL SHAWARMAS SOLD" → "khubbusRoll", "khubbusPlate", "rumaliRoll", "rumaliPlate", each the handwritten number or null. A trailing dot or dash ("100.", "100-") is not part of the number. null if the whole grid is blank.`;
 }
 
@@ -130,6 +140,7 @@ const EXPENSES_SCHEMA = {
           paid: { type: "BOOLEAN" },
           amount: { type: "NUMBER", nullable: true },
         },
+        propertyOrdering: ["label", "paid", "amount"],
         required: ["label", "paid"],
       },
     },
@@ -146,6 +157,7 @@ const EXPENSES_SCHEMA = {
           amountConfidence: { type: "NUMBER" },
           crossedOut: { type: "BOOLEAN" },
         },
+        propertyOrdering: ["rawLabel", "crossedOut", "amount", "category", "categoryConfidence", "amountConfidence"],
         required: ["rawLabel", "categoryConfidence", "amountConfidence", "crossedOut"],
       },
     },
@@ -157,9 +169,13 @@ const EXPENSES_SCHEMA = {
         amount: { type: "NUMBER" },
         sign: { type: "NUMBER" },
       },
+      propertyOrdering: ["label", "amount", "sign"],
       required: ["amount", "sign"],
     },
   },
+  // Gemini otherwise answers fields in alphabetical order (amount before the
+  // label it belongs to); this keeps the sheet's own reading order.
+  propertyOrdering: ["date", "readable", "openingBalance", "fixedExpenses", "items", "closingLine"],
   required: ["readable", "items"],
 };
 
@@ -174,6 +190,7 @@ const COUNTS_SCHEMA_BASE = {
         collected: { type: "NUMBER", nullable: true },
         pending: { type: "NUMBER", nullable: true },
       },
+      propertyOrdering: ["revenue", "collected", "pending"],
     },
     // stock: one fixed slot per configured item (built in countsSchema) — an
     // open-ended array let the model loop, repeating rows until it hit the
@@ -187,6 +204,7 @@ const COUNTS_SCHEMA_BASE = {
         rumaliRoll: { type: "NUMBER", nullable: true },
         rumaliPlate: { type: "NUMBER", nullable: true },
       },
+      propertyOrdering: ["khubbusRoll", "khubbusPlate", "rumaliRoll", "rumaliPlate"],
     },
   },
 };
@@ -201,13 +219,16 @@ function countsSchema(stockItems: SheetStockItem[]) {
     type: "OBJECT",
     nullable: true,
     properties: { opening: cell, closing: cell, order: cell },
+    propertyOrdering: ["opening", "closing", "order"],
   };
+  const keys = stockItems.map((item, i) => slotKey(item, i));
   return {
     ...COUNTS_SCHEMA_BASE,
     properties: {
       ...COUNTS_SCHEMA_BASE.properties,
-      stock: { type: "OBJECT", nullable: true, properties: Object.fromEntries(stockItems.map((i) => [i.id, slot])) },
+      stock: { type: "OBJECT", nullable: true, properties: Object.fromEntries(keys.map((k) => [k, slot])), propertyOrdering: keys },
     },
+    propertyOrdering: ["juiceLab", "stock", "shawarma"],
   };
 }
 
@@ -313,13 +334,13 @@ export function parseQuantity(v: unknown): number | null {
   return Math.round(total * 1000) / 1000;
 }
 
-/** Stock comes back as { [itemId]: { opening, closing, order } } — one fixed slot per configured item. */
+/** Stock comes back as { [slotKey]: { opening, closing, order } } — one fixed slot per configured item, in sheet order. */
 function coerceStock(raw: unknown, stockItems: SheetStockItem[]): DailyClosingImageStockRow[] {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return [];
   const slots = raw as Record<string, unknown>;
   const rows: DailyClosingImageStockRow[] = [];
-  for (const item of stockItems) {
-    const o = slots[item.id];
+  for (const [index, item] of stockItems.entries()) {
+    const o = slots[slotKey(item, index)];
     if (typeof o !== "object" || o === null) continue;
     const r = o as Record<string, unknown>;
     const row = { label: item.name, opening: parseQuantity(r.opening), closing: parseQuantity(r.closing), order: parseQuantity(r.order) };

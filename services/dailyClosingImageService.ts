@@ -204,7 +204,8 @@ export async function analyzeDailyClosingImage(
       input.base64Data,
       mimeType,
       categories.map((c) => c.name),
-      stockConfig.items.filter((i) => i.active).map((i) => ({ id: i.id, name: i.name })),
+      // Sheet order: the reader names each slot by its row position.
+      [...stockConfig.items].filter((i) => i.active).sort((x, y) => x.displayOrder - y.displayOrder).map((i) => ({ id: i.id, name: i.name })),
     );
   } catch (error) {
     aiError = isGeminiUnavailableError(error)
