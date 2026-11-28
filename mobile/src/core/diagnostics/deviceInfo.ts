@@ -13,7 +13,7 @@ const DEVICE_ID_KEY = 'device_id';
 // Keep in step with the store builds: iOS MARKETING_VERSION / CURRENT_PROJECT_VERSION
 // and Android versionName / versionCode.
 export const APP_VERSION = '1.0';
-export const BUILD_NUMBER = '2';
+export const BUILD_NUMBER = '3';
 // Release builds (TestFlight / App Store) are production unless APP_ENV says otherwise,
 // so debug logging (request details) is off on staff phones.
 export const ENVIRONMENT = (process.env.APP_ENV ?? (__DEV__ ? 'development' : 'production')) as 'development' | 'staging' | 'production';
