@@ -1,5 +1,8 @@
 # DAJAJ Restaurant System
 
+> **Taking over this project?** Start with [PROGRESS.md](PROGRESS.md) (current state, what was done, next steps), then [ARCHITECTURE.md](ARCHITECTURE.md).
+
+
 DAJAJ is a Next.js App Router restaurant application backed by Firebase Authentication and Firestore.
 
 It includes:

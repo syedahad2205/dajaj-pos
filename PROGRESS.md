@@ -1,0 +1,100 @@
+# DAJAJ — progress and current state (handoff)
+
+_Last updated: 28 Nov 2026._ Read this first, then `ARCHITECTURE.md` (how the code is organised).
+
+Dajaj is the owner's restaurant in Bengaluru. This repo is:
+- **Website** `dajaj.in` — Next.js 14 on Vercel (push to `main` = deploy). Admin back office, POS, Daily Closing, Finance.
+- **Staff app "Dajaj Team"** — React Native 0.75 in `mobile/` (iOS + Android), bundle/app id `com.thestappen.dajajinternal`.
+- **Firebase** project `dajaj-pos` (Firestore + Auth). Rules in `firestore.rules`.
+- Shared business logic in `shared/` (used by both website and app — never copy logic).
+
+---
+
+## 1. Where things stand right now
+
+| Item | State |
+|---|---|
+| Website | **Live** at commit `62c2bd6` (custom roles). Later local commit `09842ba` is only the app build bump. |
+| Firestore rules | **Published** 28 Nov 2026 (custom roles, `can(feature, access)`). |
+| iOS App Store | **Build 2 submitted for review** (Waiting for Review), version 1.0, **release = MANUAL** — do not release until Apple grants Unlisted distribution. |
+| Unlisted distribution | Request submitted to Apple 27 Nov 2026 (India + UAE, ~10 staff). Waiting for Apple's email. |
+| iOS build 3 | Being archived/uploaded to TestFlight (roles + AI photo Quick entry). Not submitted to the App Store. |
+| Android | Builds and runs on the emulator (tested read-only). Not published anywhere yet. No Play Store listing. |
+| Apple review login | `applereview@dajaj.in`, a **Manager** staff account (password set by the owner in App Store Connect → App Review). **Do not change its role while in review.** Pause it after approval (dajaj.in/admin/staff). |
+
+### Open items / next steps
+1. When build 3 finishes processing: confirm it's in TestFlight (internal group "Dajaj Team"), owner tests the role screens and AI photo Quick entry on the phone.
+2. Test a **restricted staff role** end to end (create e.g. "Cashier" with POS only, give it to a test account — not the Apple review account) on web and app: hidden pages, "View only" notes, blocked edits.
+3. After Apple approves build 2 **and** grants Unlisted: release manually (App Store Connect API, see §5), share the private App Store link with staff, pause `applereview@dajaj.in`.
+4. Next App Store update = build 3 (or later) with roles + photo Quick entry. If build 2 is rejected, submit build 3 instead.
+5. Android: real-device test of direct WhatsApp bill sharing; decide on Play Store (internal testing track) if the owner wants it.
+6. Raise iOS minimum version to 15 before April 2027 (Apple requirement; currently 13.4).
+7. Later / needs owner input: map menu items → stock items so POS sales deduct stock.
+
+---
+
+## 2. Roles and permissions (custom roles) — built 27–28 Nov 2026
+
+Owner's decisions: **Admin = fixed full access**; old Managers moved to an **editable ready-made "Manager" role**; **only Admins manage staff & roles**.
+
+- **Admin** = `admins/{uid}`. Everything, always.
+- **Staff** = `managers/{uid}` with `roleId` (missing → `"manager"`). Access from `staff_roles/{roleId}.perms`:
+  `{ pos: ['read','write'], bills: ['read'], … }` — read = view, write = add/change/delete.
+- Feature catalog (25 features in 4 groups) + `can()`, `MANAGER_PRESET`: **`shared/features.ts`**.
+- UI: **Staff & Roles** — web `/admin/staff` (`app/admin/staff/page.tsx`, `components/staff/RoleEditor.tsx`), app Admin → Staff & roles (`mobile/src/modules/admin/screens/StaffScreen.tsx`, `RoleEditor.tsx`). People tab (assign role, pause, remove, give access) + Roles tab (new / edit / duplicate, View/Edit switches per feature, group quick buttons).
+- Enforcement (same keys everywhere): Firestore rules `can()`; API `withMobileFeature` / `withFeature` / `requireFeatureCaller` (via `services/roleService.ts → getStaffAccess`); web page guard `lib/useRequireAuth.ts` + `lib/featureRoutes.ts`; app `whoami` returns `perms` → `mobile/src/core/auth/permissions.ts`, tabs + Admin hub filter, edit buttons hidden when view-only.
+- Known trade-off: anyone with **any** Finance feature can read all finance collections at the database level (pages still hidden). Same as old Managers.
+- Full description: `ARCHITECTURE.md` → "Roles and permissions".
+
+## 3. What was built in this period (newest first)
+
+| Commit | What |
+|---|---|
+| `09842ba` | Build 3 (iOS build number 3, Android versionCode 3). |
+| `62c2bd6` | Docs: roles model in ARCHITECTURE.md. |
+| `201bec7` | **App AI photo Quick entry**: take a receipt photo / pick a payment screenshot → `/api/finance/quick-entry/analyze` (same AI reader as website) fills the form; duplicate + failed-payment warnings. Uses `react-native-image-picker@7.2.3`; `NSCameraUsageDescription` added. |
+| `b924860` | App custom roles (tabs, Admin hub, Staff & roles screen, view-only). |
+| `5bf6bca` | Web custom roles (Staff & Roles page, guards, FinanceNav filtered + "View only" note, staff land on first allowed page). |
+| `155372f` | Roles backend: `shared/features.ts`, `services/roleService.ts`, role APIs `/api/staff/roles(/[id])`, feature checks on routes, rules. |
+| `79a8947` | Android: build fix for the space in the path (gradle-plugin patch), app name "Dajaj Team", tab icons match iOS, dark status bar icons, Settings shows real version. |
+| `6ac3bb2` | Web `/admin/staff` page (first version); iOS build 2. |
+| `cb2e852` | App test fixes after full simulator test. |
+| `c2422f1` | RN build fixes for "dajaj pos" folder name kept as patch-package patches (`mobile/patches/`). |
+| `d8fd399` | App: Zomato & Swiggy native. |
+| `34422c8` | App Admin tab: 22 admin areas native, using the website's APIs. |
+| `e43ffcc` | Only Admin + Manager roles (retired POS staff, finance manager, cashier); shared business logic; bill PDFs; app admin hub. |
+| `fd3f6ab` | App POS: category rail + item tile grid, cart bar. |
+| `9e16ac9` | Staff app: offline POS, Daily Closing parity, POS totals in closing. |
+
+Earlier highlights: bill sharing as a light DAJAJ-branded PDF with optional customer mobile → WhatsApp (Android opens the chat directly; iOS share sheet), order history (Bills tab with day navigation), Zomato import now leads to payout entry like Swiggy, Riders/Orders/Delivery parked behind feature flags (`lib/features.ts`).
+
+## 4. App Store / TestFlight setup (all from this Mac, no Apple ID login needed)
+
+- Team `8X8XFT235G`; ASC app id **6839892628** ("Dajaj Team"); version 1.0.
+- ASC API key **RMXMGB2VWR**, issuer `3739ef4d-2fdb-4b9d-a0be-a957e4f42b0b`, file `~/yanivo/apps/mobile/credentials/AuthKey_RMXMGB2VWR.p8` (shared with Yanivo/Shedo).
+- Apple Distribution cert in `~/Library/Keychains/dajaj-signing.keychain-db` (password in `~/dajaj-build/signing/keychain.pass`); profile "Dajaj Team App Store".
+- **Release a build:** bump `CURRENT_PROJECT_VERSION` in `mobile/ios/DajajFinance.xcodeproj/project.pbxproj` + `BUILD_NUMBER` in `mobile/src/core/diagnostics/deviceInfo.ts` + Android `versionCode`, then run `~/dajaj-build/release.sh` (archives from the space-free symlink `/Users/syed/dajaj-pos`, exports with `~/dajaj-build/ExportOptions.plist`, uploads). Run `pod install` first if native deps changed (`LANG=en_US.UTF-8`, ruby gems bin on PATH).
+- **ASC API from the shell:** `node ~/dajaj-build/tools/asc.mjs METHOD /v1/path [json]`. Screenshot upload helper: `~/dajaj-build/tools/upload_shots.py`. Store screenshots: `~/dajaj-build/screens/`.
+- TestFlight internal group "Dajaj Team" gets every build automatically (tester: owner's Apple ID).
+- Listing done: description, keywords, subtitle "Staff POS for Dajaj", privacy URL `https://www.dajaj.in/privacy`, support `https://www.dajaj.in`, Business/Food & Drink, all-ages rating, free, App Privacy (name, email, phone, user ID, purchase history — app functionality, linked, no tracking), 4 iPhone 6.9" screenshots, review notes.
+- **China mainland removed** from availability (its two compliance forms blocked submission).
+- To release after approval (release type MANUAL): `POST /v1/appStoreVersionReleaseRequests` for version id `65d777e0-2cba-4840-ad8b-e709d82ffe6f` (or the Release button in App Store Connect).
+
+## 5. Build / dev notes (gotchas)
+
+- The repo path has a space (`dajaj pos`): React Native scripts break → fixed by `mobile/patches/*.patch` (applied by patch-package on `npm install`). Release archive must run from `/Users/syed/dajaj-pos` (symlink).
+- `mobile` npm needs `--legacy-peer-deps`. Android needs `mobile/android/local.properties` (`sdk.dir=…`, not committed).
+- Android emulator: AVD **`xperia_tall`** works; `Pixel_3a…` AVD is broken. **Run only one emulator/simulator at a time** (Mac RAM).
+- iOS simulator for Debug: iPhone 17 Pro with the debug app installed as `com.syntaxandco.dajajfinance` (keeps the owner's sign-in). Metro on 8081 (`/tmp/dajaj-metro.log`); if it hangs, restart with `--reset-cache`.
+- The app talks to `https://www.dajaj.in` (not `dajaj.in`: the redirect drops the Authorization header).
+- Local `.env.local` has no Firebase Admin creds → server routes that use Firebase Admin only work on Vercel.
+- Verify rules without publishing: `npx -y firebase-tools@13 deploy --only firestore:rules --dry-run --project dajaj-pos`.
+- Before pushing web: `npx tsc --noEmit -p .` and `npx next build` (lint errors fail the Vercel build).
+
+## 6. Owner's working rules (keep following)
+
+- **Ask before**: pushing `main` / deploying, publishing Firestore rules, writes to live data, anything sent to Apple/Google.
+- Never type the owner's passwords or 2FA codes; the owner enters them.
+- Don't commit the owner's own local edits: root `package.json`, root `package-lock.json`, `services/financeDashboardService.ts`, `mobile/ios/.xcode.env.local`.
+- One simulator/emulator at a time.
+- Daily Closings on dajaj.in are filled from sheet photos via the `dajaj-daily-closing` skill (done through 26 Nov 2026).
