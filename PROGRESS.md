@@ -25,7 +25,7 @@ Dajaj is the owner's restaurant in Bengaluru. This repo is:
 ### Open items / next steps
 1. When build 3 finishes processing: confirm it's in TestFlight (internal group "Dajaj Team"), owner tests the role screens and AI photo Quick entry on the phone.
 2. Test a **restricted staff role** end to end (create e.g. "Cashier" with POS only, give it to a test account — not the Apple review account) on web and app: hidden pages, "View only" notes, blocked edits.
-3. After Apple approves build 2 **and** grants Unlisted: release manually (App Store Connect API, see §5), share the private App Store link with staff, pause `applereview@dajaj.in`.
+3. After Apple approves build 2 **and** grants Unlisted: release manually (App Store Connect API, see §4), share the private App Store link with staff, pause `applereview@dajaj.in`.
 4. Next App Store update = build 3 (or later) with roles + photo Quick entry. If build 2 is rejected, submit build 3 instead.
 5. Android: real-device test of direct WhatsApp bill sharing; decide on Play Store (internal testing track) if the owner wants it.
 6. Raise iOS minimum version to 15 before April 2027 (Apple requirement; currently 13.4).
