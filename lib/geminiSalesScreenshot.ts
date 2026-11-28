@@ -9,6 +9,8 @@
 // change on its own. Read only — never writes anything.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { fetchGeminiWithRetry } from "@/lib/geminiRetry";
+
 const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -52,7 +54,7 @@ export async function readSalesScreenshot(base64Data: string, mimeType: string):
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+    const res = await fetchGeminiWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: controller.signal,

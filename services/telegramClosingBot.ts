@@ -766,6 +766,19 @@ function applyEdit(draft: Draft, text: string): string | null | "unknown" {
 }
 
 /**
+ * Splits a message into short commands: by line, comma, semicolon or "and",
+ * and before each sales / cash keyword, so "upi 8938 zomato 363 swiggy 2543"
+ * becomes three commands.
+ */
+function splitCommands(text: string): string[] {
+  return text
+    .split(/[\n,;]+|\s+and\s+/i)
+    .flatMap((part) => part.split(/\s+(?=(?:upi|phonepe|zomato|swiggy|closing|pigmi|juice)\b)/i))
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/**
  * Stock fixes in plain words: "tandoori opening 3", "change Tandoori opening to 3",
  * "tikka order 1" (chickens, like the sheet → 8 pieces), "alfaham closing 4½",
  * "boneless clear". Returns "unknown" when the text names no stock item + column.
@@ -1209,14 +1222,24 @@ async function handleFreeText(chatId: number, link: Link, perms: Permissions, te
     const [accounts, categories] = await Promise.all([getFinanceAccounts({}, firestore), draft ? Promise.resolve(null) : getExpenseCategories({}, firestore)]);
     const categoryList = draft?.categories ?? (categories ?? []).filter((c) => c.active).map((c) => ({ id: c.id, name: c.name }));
     const stockItems = draft?.stockItems?.map((i) => i.name) ?? draft?.stock.map((r) => r.itemName) ?? [];
-    const intent = await interpretBotMessage(text, {
+    let intent: Awaited<ReturnType<typeof interpretBotMessage>>;
+    try {
+      intent = await interpretBotMessage(text, {
       today: istDateKey(),
       closing: draft ? closingContext(draft) : null,
       entry: entry ? entryContext(entry) : null,
       expenseCategories: (entry?.categories ?? categoryList).map((c) => c.name),
       accounts: accounts.filter((a) => a.status === "active").map((a) => a.name),
       stockItems,
-    });
+      });
+    } catch (error) {
+      console.error("[telegram] AI interpreter failed:", error);
+      await sendMessage(
+        chatId,
+        "The AI is busy right now, so I couldn't follow that. Try again in a minute, or use the short forms: <code>upi 5400 zomato 3200 swiggy 2100</code> · <code>closing 450</code> · <code>tandoori opening 3</code>. Type /help for more.",
+      );
+      return;
+    }
 
     if (intent.intent === "entry_edit" && entry && intent.entry) {
       await editEntry(chatId, entry, intent.entry, firestore);
@@ -1366,9 +1389,20 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
     return;
   }
 
+  // One message can hold several short commands ("upi 8938 zomato 363 swiggy 2543").
+  // All of them apply, or none do and the whole message goes to the AI.
   const outcome: { result: string | null } = { result: "unknown" };
   const updated = await updateDraft(chatId, (d) => {
-    outcome.result = applyEdit(d, text);
+    const copy = structuredClone(d);
+    for (const command of splitCommands(text)) {
+      const r = applyEdit(copy, command);
+      if (r !== null) {
+        outcome.result = r;
+        return;
+      }
+    }
+    outcome.result = null;
+    Object.assign(d, copy);
   });
   const result = outcome.result;
   if (result === "unknown") {
