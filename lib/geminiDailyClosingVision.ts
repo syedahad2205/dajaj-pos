@@ -110,7 +110,7 @@ In THIS request read ONLY three things: the JUICE LAB row, "2. DAILY STOCK" and 
 
 Return:
 - "juiceLab": the JUICE LAB row (between "OUTSTANDING / CLOSING" and "FINAL OUTSTANDING / CLOSING"). Juice Lab is a separate juice counter that sells through DAJAJ's till and UPI: REVENUE = Juice Lab's sales for the day, COLLECTED = cash Juice Lab took from the drawer, PENDING = what is still owed to Juice Lab (paid later from UPI). Normally REVENUE = COLLECTED + PENDING, so use that to double-check your reading. Return "revenue", "collected", "pending" — each the handwritten number, or null if blank or a dash (a dash in PENDING means nothing is pending). Return juiceLab null if the whole row is blank.
-- "stock": the "2. DAILY STOCK" table. It has exactly one slot per item row — fill each slot from that item's row: ${stockItems.map((i) => `"${i.id}" = ${i.name}`).join(", ")}. For each: "opening", "closing", "order" = the handwritten number in that column of that row, or null. Read along each row; keep each number in its own column. Use null for the whole slot if the row isn't on the sheet. Quantities can be fractions — read them carefully, a small fraction next to a digit is easy to miss: "8½" or "8 1/2" = 8.5, "1½" = 1.5, "2¼" or "2 1/4" = 2.25, "2¾" or "2 3/4" = 2.75, "½" = 0.5, "¼" = 0.25.
+- "stock": the "2. DAILY STOCK" table. It has exactly one slot per item row — fill each slot from that item's row: ${stockItems.map((i) => `"${i.id}" = ${i.name}`).join(", ")}. For each: "opening", "closing", "order" = the handwritten value in that column of that row, COPIED AS TEXT exactly as written — e.g. "21", "7½", "1 1/2", "¼" — or null if blank or a dash. Read along each row; keep each value in its own column. Use null for the whole slot if the row isn't on the sheet. Values can be fractions — look carefully, a small fraction next to a digit is easy to miss ("7" with a small "1/2" beside it is "7½"). Never convert fractions to decimals.
 - "shawarma": "3. TOTAL SHAWARMAS SOLD" → "khubbusRoll", "khubbusPlate", "rumaliRoll", "rumaliPlate", each the handwritten number or null. A trailing dot or dash ("100.", "100-") is not part of the number. null if the whole grid is blank.`;
 }
 
@@ -192,14 +192,15 @@ const COUNTS_SCHEMA_BASE = {
 };
 
 function countsSchema(stockItems: SheetStockItem[]) {
+  // Cells are TEXT, copied as written ("7½", "1 1/2", "21") and turned into
+  // numbers in parseQuantity(). Asking for a NUMBER made the model write a
+  // fraction like 7½ as 7.4999999… until it hit the output limit ("stuck
+  // repeating itself"), losing the whole stock / Juice Lab / shawarma half.
+  const cell = { type: "STRING", nullable: true, maxLength: 12 };
   const slot = {
     type: "OBJECT",
     nullable: true,
-    properties: {
-      opening: { type: "NUMBER", nullable: true },
-      closing: { type: "NUMBER", nullable: true },
-      order: { type: "NUMBER", nullable: true },
-    },
+    properties: { opening: cell, closing: cell, order: cell },
   };
   return {
     ...COUNTS_SCHEMA_BASE,
@@ -279,6 +280,39 @@ function coerceJuiceLab(raw: unknown): DailyClosingImageJuiceLab | null {
 
 const nonNegative = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
+const UNICODE_FRACTIONS: Record<string, number> = { "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3 };
+
+/**
+ * A stock cell as written on the sheet → number. "21" → 21, "7½" / "7 1/2" /
+ * "7-1/2" → 7.5, "½" → 0.5, "1.5" → 1.5; blank, dash or unreadable → null.
+ * Numbers are accepted too, in case the model returns one anyway.
+ */
+export function parseQuantity(v: unknown): number | null {
+  if (typeof v === "number") return nonNegative(v);
+  if (typeof v !== "string") return null;
+  let text = v.trim().replace(/\s+/g, " ");
+  if (!text || /^[-–—~]+$/.test(text)) return null;
+  let total = 0;
+  const uni = text.match(/[½¼¾⅓⅔]/);
+  if (uni) {
+    total += UNICODE_FRACTIONS[uni[0]];
+    text = text.replace(uni[0], "").trim();
+  }
+  const frac = text.match(/(\d+)\s*\/\s*(\d+)\s*$/);
+  if (frac && Number(frac[2]) > 0) {
+    total += Number(frac[1]) / Number(frac[2]);
+    text = text.slice(0, frac.index).replace(/[-\s]+$/, "").trim();
+  }
+  if (text) {
+    const whole = Number(text.replace(/,/g, ""));
+    if (!Number.isFinite(whole) || whole < 0) return null;
+    total += whole;
+  } else if (!uni && !frac) {
+    return null;
+  }
+  return Math.round(total * 1000) / 1000;
+}
+
 /** Stock comes back as { [itemId]: { opening, closing, order } } — one fixed slot per configured item. */
 function coerceStock(raw: unknown, stockItems: SheetStockItem[]): DailyClosingImageStockRow[] {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return [];
@@ -288,7 +322,7 @@ function coerceStock(raw: unknown, stockItems: SheetStockItem[]): DailyClosingIm
     const o = slots[item.id];
     if (typeof o !== "object" || o === null) continue;
     const r = o as Record<string, unknown>;
-    const row = { label: item.name, opening: nonNegative(r.opening), closing: nonNegative(r.closing), order: nonNegative(r.order) };
+    const row = { label: item.name, opening: parseQuantity(r.opening), closing: parseQuantity(r.closing), order: parseQuantity(r.order) };
     if (row.opening !== null || row.closing !== null || row.order !== null) rows.push(row);
   }
   return rows;
@@ -338,7 +372,7 @@ interface GeminiGenerateContentResponse {
  * the model rejects that setting it retries once without it, so a model
  * change can never make every read fail.
  */
-async function callGemini(prompt: string, schema: unknown, base64Data: string, mimeType: string, signal: AbortSignal, label: string): Promise<unknown> {
+async function callGemini(prompt: string, schema: unknown, base64Data: string, mimeType: string, signal: AbortSignal, label: string, retried = false): Promise<unknown> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new GeminiUnavailableError("The AI sheet reader isn't configured yet (missing GEMINI_API_KEY).");
@@ -356,7 +390,7 @@ async function callGemini(prompt: string, schema: unknown, base64Data: string, m
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: schema,
-          temperature: 0,
+          temperature: retried ? 0.3 : 0,
           // A sheet answer is a few KB; cap it so a model stuck repeating rows
           // stops in seconds instead of running until the timeout.
           maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -389,6 +423,11 @@ async function callGemini(prompt: string, schema: unknown, base64Data: string, m
     `[geminiDailyClosingVision] ${label}: ${Date.now() - started} ms, finish ${finishReason}, output ${payload.usageMetadata?.candidatesTokenCount ?? "?"} tokens, thinking ${payload.usageMetadata?.thoughtsTokenCount ?? 0} (model ${model}, thinkingLevel ${usedThinking ? "minimal" : "default"})`,
   );
   if (finishReason === "MAX_TOKENS") {
+    // A runaway answer usually doesn't repeat: try once more, a little less deterministic.
+    if (!retried) {
+      console.log(`[geminiDailyClosingVision] ${label}: hit the output limit, retrying once`);
+      return callGemini(prompt, schema, base64Data, mimeType, signal, label, true);
+    }
     throw new GeminiUnavailableError("The AI got stuck repeating itself on this photo. Try again, or retake the photo flat and well lit.");
   }
   const text = payload.candidates?.[0]?.content?.parts?.find((part) => !part.thought && part.text)?.text;

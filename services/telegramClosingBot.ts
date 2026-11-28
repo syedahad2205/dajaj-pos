@@ -119,6 +119,8 @@ interface Draft {
   zomato: number | null;
   swiggy: number | null;
   warnings: string[];
+  /** The stock / Juice Lab / shawarma half of the sheet couldn't be read — Save stays blocked. */
+  countsMissing?: boolean;
   summaryMessageId: number | null;
   /** Steps already written during a Save that later failed — a retry must not add them twice. */
   saved: { expenses: boolean; deposits: number };
@@ -219,6 +221,9 @@ function problems(draft: Draft): string[] {
   draft.deposits.forEach((d) => {
     if (d.amount === null) list.push(`${d.typeLabel} has no amount → <code>pigmi 500</code>`);
   });
+  if (draft.countsMissing) {
+    list.push("Stock, Juice Lab and shawarmas weren't read. Send /cancel, then the sheet photo again (flat, good light) — or fill this day on the website");
+  }
   if (draft.closingCash === null) list.push("Closing cash is missing → <code>closing 300</code>");
   if (draft.upi === null) list.push("UPI (PhonePe) sales missing");
   if (draft.zomato === null) list.push("Zomato sales missing");
@@ -460,6 +465,7 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
       zomato: null,
       swiggy: null,
       warnings,
+      countsMissing: !!aiError && lines.stock.length === 0 && !lines.juiceLab && !lines.shawarma,
       summaryMessageId: null,
       saved: { expenses: false, deposits: 0 },
     };

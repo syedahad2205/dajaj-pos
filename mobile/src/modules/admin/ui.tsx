@@ -1,11 +1,12 @@
 /**
  * Building blocks for the Admin screens, so every screen looks and behaves the
  * same and stays short: a scrolling page with pull-to-refresh and
- * loading/error states, cards, label/value rows, form fields and chips.
+ * loading/error states, cards, label/value rows, form fields and pickers.
  */
 import React from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { colors, radius } from '@/core/ui/theme/colors';
+import { Choice } from '@/core/ui/components/Choice';
 
 export const rupees = (n: number | null | undefined, decimals = 0) =>
   n === null || n === undefined || Number.isNaN(n) ? '—' : `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: 2 })}`;
@@ -89,16 +90,13 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   );
 }
 
-export function Chips<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void }) {
-  return (
-    <View style={styles.chips}>
-      {options.map((o) => (
-        <Pressable key={o.value} onPress={() => onChange(o.value)} style={[styles.chip, o.value === value && styles.chipOn]}>
-          <Text style={[styles.chipText, o.value === value && styles.chipTextOn]}>{o.label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
+/**
+ * Pick one of a few options. Kept under its old name so every screen updates at
+ * once: 2–3 short options show as one joined bar, longer lists as a dropdown
+ * (see core/ui/components/Choice.tsx). `label` names the dropdown ("Period").
+ */
+export function Chips<T extends string>(props: { options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void; label?: string; style?: StyleProp<ViewStyle> }) {
+  return <Choice {...props} />;
 }
 
 export function SmallButton({ title, onPress, tone = 'default', disabled }: { title: string; onPress: () => void; tone?: 'default' | 'primary' | 'danger'; disabled?: boolean }) {
@@ -135,11 +133,6 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 20, fontWeight: '900', color: colors.slate900, marginTop: 4 },
   fieldLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: colors.slate400 },
   input: { borderWidth: 1, borderColor: colors.slate200, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.slate900, backgroundColor: colors.white },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.slate200, backgroundColor: colors.white },
-  chipOn: { backgroundColor: colors.slate900, borderColor: colors.slate900 },
-  chipText: { fontSize: 13, fontWeight: '700', color: colors.slate600 },
-  chipTextOn: { color: colors.white },
   small: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.slate200, backgroundColor: colors.white },
   smallPrimary: { backgroundColor: colors.slate900, borderColor: colors.slate900 },
   smallDanger: { backgroundColor: colors.rose600, borderColor: colors.rose600 },

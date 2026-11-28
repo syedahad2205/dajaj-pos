@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { requireAdmin } from "@/lib/roleGuard";
 import { firebaseAuthedFetch } from "@/lib/firebaseAuthFetch";
 import { formatCurrency, formatDateDisplay, todayDateKey } from "@/lib/financeFormat";
+import StatementTable, { type Statement } from "@/components/finance/StatementTable";
 import FinanceNav from "@/components/finance/FinanceNav";
 import NativeSelectField from "@/components/ui/NativeSelectField";
 import NativeDateField from "@/components/ui/NativeDateField";
@@ -13,30 +14,6 @@ interface AccountOption {
   id: string;
   name: string;
   status: "active" | "archived";
-}
-
-interface StatementRow {
-  transactionId: string;
-  date: string;
-  time: string;
-  type: "income" | "expense" | "transfer";
-  label: string;
-  remarks: string;
-  debit: number;
-  credit: number;
-  runningBalance: number;
-}
-
-interface Statement {
-  accountId: string;
-  accountName: string;
-  dateFrom: string;
-  dateTo: string;
-  openingBalance: number;
-  closingBalance: number;
-  totalDebits: number;
-  totalCredits: number;
-  rows: StatementRow[];
 }
 
 async function readJson(response: Response) {
@@ -101,7 +78,7 @@ function AccountStatementContent() {
         <header className="rounded-[28px] border border-orange-200 bg-white p-6 shadow-sm">
           <p className="text-sm font-semibold uppercase tracking-[0.28em] text-orange-600">Finance</p>
           <h1 className="mt-1 text-3xl font-black">Account Statement</h1>
-          <p className="mt-2 text-sm text-slate-600">Every transaction that hit one account, with a running balance — like a bank statement.</p>
+          <p className="mt-2 text-sm text-slate-600">Every transaction that hit one account, with a running balance — like a bank statement. Newest first.</p>
           <div className="mt-5">
             <FinanceNav />
           </div>
@@ -173,43 +150,13 @@ function AccountStatementContent() {
               {statement.rows.length === 0 ? (
                 <p className="p-10 text-center text-sm font-semibold text-slate-400">No transactions in this range for {statement.accountName}.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[700px] text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Description</th>
-                        <th className="px-4 py-3 text-right">Debit</th>
-                        <th className="px-4 py-3 text-right">Credit</th>
-                        <th className="px-4 py-3 text-right">Balance</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b border-slate-50 bg-slate-50/60">
-                        <td className="px-4 py-2.5 text-xs text-slate-400" colSpan={4}>
-                          Opening Balance ({formatDateDisplay(statement.dateFrom)})
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-sm font-bold text-slate-700">{formatCurrency(statement.openingBalance)}</td>
-                      </tr>
-                      {statement.rows.map((row) => (
-                        <tr key={row.transactionId} className="border-b border-slate-50">
-                          <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDateDisplay(row.date)}</td>
-                          <td className="px-4 py-3 text-slate-700">
-                            {row.label}
-                            {row.remarks ? <span className="block text-xs text-slate-400">{row.remarks}</span> : null}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-rose-600">{row.debit > 0 ? formatCurrency(row.debit) : "—"}</td>
-                          <td className="px-4 py-3 text-right font-semibold text-emerald-600">{row.credit > 0 ? formatCurrency(row.credit) : "—"}</td>
-                          <td className={`px-4 py-3 text-right font-bold ${row.runningBalance < 0 ? "text-rose-600" : "text-slate-900"}`}>{formatCurrency(row.runningBalance)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <StatementTable statement={statement} />
               )}
             </section>
+            <p className="text-xs text-slate-400">Newest first. Tap an entry to see it in full.</p>
           </>
         )}
+
       </div>
     </main>
   );

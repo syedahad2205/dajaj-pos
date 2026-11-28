@@ -1,5 +1,6 @@
 "use client";
 
+import SegmentedControl from "@/components/ui/SegmentedControl";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -446,35 +447,28 @@ export default function OrdersPage() {
             </div>
           </div>
 
-          {/* Status filter pills */}
-          <div className="mt-4 flex gap-2 overflow-x-auto pb-0.5">
-            {STATUS_FILTER_OPTIONS.map((opt) => {
+          {/* Status filter */}
+          <SegmentedControl
+            className="mt-4"
+            ariaLabel="Order status"
+            options={STATUS_FILTER_OPTIONS.map((opt) => {
               const count =
                 opt.value === "all" ? orders.length
                 : opt.value === "active" ? orders.filter((o) => ACTIVE_STATUSES.includes(o.orderStatus)).length
                 : orders.filter((o) => o.orderStatus === opt.value).length;
-
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setStatusFilter(opt.value)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
-                    statusFilter === opt.value
-                      ? "border-orange-500 bg-orange-500 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-orange-300 hover:text-orange-600"
-                  }`}
-                >
-                  {opt.label}
-                  {count > 0 && (
-                    <span className={`ml-1.5 text-xs ${statusFilter === opt.value ? "opacity-80" : "text-slate-400"}`}>
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
+              return {
+                value: opt.value,
+                label: (
+                  <>
+                    {opt.label}
+                    {count > 0 ? <span className="ml-1 text-xs font-semibold text-slate-400">{count}</span> : null}
+                  </>
+                ),
+              };
             })}
-          </div>
+            value={statusFilter}
+            onChange={setStatusFilter}
+          />
         </header>
 
         {/* ── Error banner ───────────────────────────────────────── */}

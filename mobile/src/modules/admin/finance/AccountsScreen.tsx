@@ -1,17 +1,16 @@
 /** Accounts with balances; tap one for its statement (debit/credit/running balance). Server: /api/finance/accounts. */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { presetRange } from '@shared/dates';
 import { financeApi, type Account } from '@/modules/admin/finance/api';
-import { AdminPage, Card, Chips, Empty, Row, SmallButton, rupees } from '@/modules/admin/ui';
-
-type Period = '7d' | 'month' | '30d';
+import { AdminPage, Card, Row, SmallButton, rupees } from '@/modules/admin/ui';
+import { CustomRangeRow, PeriodDropdown, usePeriod } from '@/core/ui/components/PeriodFilter';
+import { PassbookTable } from '@/modules/admin/finance/PassbookTable';
 
 export function AccountsScreen() {
   const accounts = useQuery({ queryKey: ['fin-accounts'], queryFn: financeApi.accounts });
   const [open, setOpen] = useState<Account | null>(null);
-  const [period, setPeriod] = useState<Period>('month');
-  const range = presetRange(period);
+  const periodState = usePeriod('month');
+  const range = periodState.range;
   const statement = useQuery({
     queryKey: ['fin-statement', open?.id, range.from, range.to],
     queryFn: () => financeApi.statement(open!.id, range.from, range.to),
@@ -23,7 +22,8 @@ export function AccountsScreen() {
     return (
       <AdminPage error={statement.error} onRefresh={() => void statement.refetch()} refreshing={statement.isRefetching}>
         <SmallButton title="‹ All accounts" onPress={() => setOpen(null)} />
-        <Chips<Period> options={[{ value: '7d', label: '7 days' }, { value: 'month', label: 'This month' }, { value: '30d', label: '30 days' }]} value={period} onChange={setPeriod} />
+        <PeriodDropdown state={periodState} />
+        <CustomRangeRow state={periodState} />
         <Card title={open.name}>
           {s ? (
             <>
@@ -34,18 +34,7 @@ export function AccountsScreen() {
             </>
           ) : null}
         </Card>
-        <Card title="Entries">
-          {s && s.rows.length === 0 ? <Empty text="No entries in this period." /> : null}
-          {(s?.rows ?? []).map((r) => (
-            <Row
-              key={r.transactionId + r.date + r.time}
-              label={r.label}
-              sub={`${r.date} ${r.time}${r.remarks ? ` · ${r.remarks}` : ''} · bal ${rupees(r.runningBalance)}`}
-              value={r.credit ? `+${rupees(r.credit)}` : `−${rupees(r.debit)}`}
-              tone={r.credit ? 'good' : undefined}
-            />
-          ))}
-        </Card>
+        <Card title="Entries · newest first">{s ? <PassbookTable statement={s} /> : null}</Card>
       </AdminPage>
     );
   }

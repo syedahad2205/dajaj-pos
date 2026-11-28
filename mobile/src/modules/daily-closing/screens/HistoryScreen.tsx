@@ -18,6 +18,7 @@ import { useDailyClosingHistory, type FinanceHistoryDay } from '@/modules/daily-
 import { toDateKey, formatDateDisplay, formatClosingTime } from '@/modules/daily-closing/utils/dateUtils';
 import { formatCurrency } from '@/modules/daily-closing/utils/formatUtils';
 import { colors, radius, shadow } from '@/core/ui/theme/colors';
+import { Choice } from '@/core/ui/components/Choice';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<TabParamList, 'History'>,
@@ -27,10 +28,10 @@ type Props = CompositeScreenProps<
 type RangePreset = 'month' | '7d' | '30d' | '90d';
 
 const PRESETS: Array<{ key: RangePreset; label: string }> = [
-  { key: 'month', label: 'This Month' },
-  { key: '7d', label: '7 Days' },
-  { key: '30d', label: '30 Days' },
-  { key: '90d', label: '90 Days' },
+  { key: 'month', label: 'This month' },
+  { key: '7d', label: '7 days' },
+  { key: '30d', label: '30 days' },
+  { key: '90d', label: '90 days' },
 ];
 
 function presetRange(preset: RangePreset): { dateFrom: string; dateTo: string } {
@@ -83,22 +84,13 @@ export function HistoryScreen({ navigation }: Props) {
         <Text style={styles.financeLabel}>Finance</Text>
         <Text style={styles.pageTitle}>History</Text>
 
-        {/* Range presets */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.presetsRow}
-        >
-          {PRESETS.map(({ key, label }) => (
-            <TouchableOpacity
-              key={key}
-              style={[styles.presetChip, preset === key && styles.presetChipActive]}
-              onPress={() => setPreset(key)}
-            >
-              <Text style={[styles.presetText, preset === key && styles.presetTextActive]}>{label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {/* Range */}
+        <Choice<RangePreset>
+          label="Range"
+          options={PRESETS.map(({ key, label }) => ({ value: key, label }))}
+          value={preset}
+          onChange={setPreset}
+        />
       </View>
 
       {isLoading && (
@@ -215,14 +207,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase', color: colors.orange600, marginBottom: 2,
   },
   pageTitle: { fontSize: 24, fontWeight: '900', color: colors.slate900, marginBottom: 10 },
-  presetsRow: { flexDirection: 'row', gap: 8, paddingBottom: 4 },
-  presetChip: {
-    paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.full,
-    backgroundColor: colors.slate50, borderWidth: 1, borderColor: colors.slate200,
-  },
-  presetChipActive: { backgroundColor: colors.slateBtnBg, borderColor: colors.slateBtnBg },
-  presetText: { fontSize: 13, fontWeight: '600', color: colors.slate600 },
-  presetTextActive: { color: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: { paddingBottom: 32 },
   emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },

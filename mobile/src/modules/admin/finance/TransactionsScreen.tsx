@@ -3,30 +3,30 @@
  * open one to see details, void it with a reason. New entries are made in
  * Quick entry. Server: /api/finance/transactions.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { presetRange } from '@shared/dates';
 import { Modal } from '@/core/ui/components/Modal';
 import { Button } from '@/core/ui/components/Button';
 import { financeApi, type Txn, type TxnType } from '@/modules/admin/finance/api';
 import { AdminPage, Card, Chips, Empty, Field, Row, SmallButton, rupees } from '@/modules/admin/ui';
 import { useCan } from '@/core/auth/permissions';
+import { CustomRangeRow, PeriodDropdown, usePeriod } from '@/core/ui/components/PeriodFilter';
 
-type Period = 'today' | 'yesterday' | '7d' | 'month' | '30d';
 const TYPE_LABEL: Record<TxnType, string> = { income: 'Income', expense: 'Expense', transfer: 'Transfer', owner_withdrawal: 'Owner withdrawal' };
 
 export function TransactionsScreen() {
   const canEdit = useCan('transactions', 'write');
   const canWithdraw = useCan('ownerWithdrawals', 'write');
   const qc = useQueryClient();
-  const [period, setPeriod] = useState<Period>('7d');
+  const periodState = usePeriod('7d');
   const [type, setType] = useState<TxnType | 'all'>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Txn | null>(null);
   const [reason, setReason] = useState('');
-  const range = presetRange(period);
+  const range = periodState.range;
+  useEffect(() => setPage(1), [range.from, range.to]);
 
   const q = useQuery({
     queryKey: ['fin-txns', range.from, range.to, type, search, page],
@@ -46,22 +46,23 @@ export function TransactionsScreen() {
 
   return (
     <AdminPage error={q.error} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
-      <Chips<Period>
-        options={[{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: '7d', label: '7 days' }, { value: 'month', label: 'This month' }, { value: '30d', label: '30 days' }]}
-        value={period}
-        onChange={(v) => { setPeriod(v); setPage(1); }}
-      />
-      <Chips<TxnType | 'all'>
-        options={[{ value: 'all', label: 'All' }, { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' }, { value: 'owner_withdrawal', label: 'Withdrawal' }]}
-        value={type}
-        onChange={(v) => { setType(v); setPage(1); }}
-      />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <PeriodDropdown state={periodState} style={{ flex: 1 }} />
+        <Chips<TxnType | 'all'>
+          label="Type"
+          style={{ flex: 1 }}
+          options={[{ value: 'all', label: 'All' }, { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' }, { value: 'owner_withdrawal', label: 'Withdrawal' }]}
+          value={type}
+          onChange={(v) => { setType(v); setPage(1); }}
+        />
+      </View>
+      <CustomRangeRow state={periodState} />
       <TextInput
         value={search}
         onChangeText={(v) => { setSearch(v); setPage(1); }}
         placeholder="Search description, vendor, category…"
         placeholderTextColor="#94a3b8"
-        style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 }}
+        style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 }}
       />
       <Card title={q.data ? `${q.data.total} entries` : 'Loading…'}>
         {q.data && q.data.transactions.length === 0 ? <Empty text="Nothing in this period." /> : null}

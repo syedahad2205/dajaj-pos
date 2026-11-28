@@ -28,6 +28,7 @@ import {
   type LogCategory,
 } from '@/core/logging/logger';
 import { colors, radius, shadow } from '@/core/ui/theme/colors';
+import { Choice } from '@/core/ui/components/Choice';
 
 // ─── Navigation type (AppNavigator must include this screen) ─────────────────
 // The screen is pushed from SettingsScreen via navigation.push('LogViewer').
@@ -181,23 +182,14 @@ export function LogViewerScreen({ navigation }: Props) {
         </TouchableOpacity>
       </View>
 
-      {/* Level filter pills */}
-      <View style={styles.pills}>
-        <TouchableOpacity
-          onPress={() => setLevelFilter(null)}
-          style={[styles.pill, levelFilter === null && styles.pillActive]}
-        >
-          <Text style={[styles.pillText, levelFilter === null && styles.pillTextActive]}>ALL</Text>
-        </TouchableOpacity>
-        {ALL_LEVELS.map(level => (
-          <TouchableOpacity
-            key={level}
-            onPress={() => setLevelFilter(levelFilter === level ? null : level)}
-            style={[styles.pill, levelFilter === level && styles.pillActive, { borderColor: LEVEL_COLOR[level] }]}
-          >
-            <Text style={[styles.pillText, levelFilter === level && { color: LEVEL_COLOR[level] }]}>{level}</Text>
-          </TouchableOpacity>
-        ))}
+      {/* Level filter */}
+      <View style={styles.levelBar}>
+        <Choice<LogLevel | 'ALL'>
+          label="Level"
+          options={[{ value: 'ALL', label: 'All levels' }, ...ALL_LEVELS.map((level) => ({ value: level, label: level }))]}
+          value={levelFilter ?? 'ALL'}
+          onChange={(v) => setLevelFilter(v === 'ALL' ? null : v)}
+        />
       </View>
 
       {/* Log list */}
@@ -274,28 +266,13 @@ const styles = StyleSheet.create({
   clearBtn: { borderColor: '#fecaca' },
   toolBtnText: { fontSize: 16, color: colors.slate700 },
 
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 5,
+  levelBar: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     backgroundColor: colors.white,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.cardBorder,
   },
-  pill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    backgroundColor: colors.slate50,
-  },
-  pillActive: { backgroundColor: colors.slate900, borderColor: colors.slate900 },
-  pillText: { fontSize: 10, fontWeight: '700', color: colors.slate500 },
-  pillTextActive: { color: '#fff' },
 
   list: { padding: 8, gap: 4 },
 

@@ -15,6 +15,7 @@ import { auth } from "@/lib/firebase";
 import type { StaffMember } from "@/shared/staff";
 import { MANAGER_ROLE_ID, summarize, type StaffRoleDoc } from "@/shared/features";
 import { RoleEditor, draftFrom, type RoleDraft } from "@/components/staff/RoleEditor";
+import SegmentedControl from "@/components/ui/SegmentedControl";
 
 type RoleRow = StaffRoleDoc & { members: number };
 
@@ -288,18 +289,15 @@ export default function StaffAndRolesPage() {
 
             <form onSubmit={giveAccess} className="space-y-4 rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-lg font-black">Give access</h2>
-              <div className="flex gap-2">
-                {(["staff", "admin"] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setKind(k)}
-                    className={`rounded-full border px-4 py-2 text-sm font-bold ${kind === k ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600"}`}
-                  >
-                    {k === "staff" ? "Staff (with a role)" : "Administrator"}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                ariaLabel="Kind of access"
+                options={[
+                  { value: "staff", label: "Staff (with a role)" },
+                  { value: "admin", label: "Administrator" },
+                ]}
+                value={kind}
+                onChange={setKind}
+              />
               {kind === "staff" ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <select value={roleId} onChange={(e) => setRoleId(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold">

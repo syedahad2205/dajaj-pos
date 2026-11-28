@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Button } from '@/core/ui/components/Button';
+import { Choice } from '@/core/ui/components/Choice';
 import {
   SUPPORTED_CASH_DEPOSIT_TYPES,
   CASH_DEPOSIT_TYPE_LABELS,
@@ -78,22 +79,14 @@ export function AddDepositModal({ visible, onClose, onSave, isSaving, saveError 
             </TouchableOpacity>
           </View>
 
-          {/* Deposit type chips */}
+          {/* Deposit type */}
           <Text style={styles.label}>Deposit Type</Text>
-          <View style={styles.chips}>
-            {SUPPORTED_CASH_DEPOSIT_TYPES.map(t => (
-              <TouchableOpacity
-                key={t}
-                style={[styles.chip, type === t && styles.chipActive]}
-                onPress={() => setType(t)}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.chipText, type === t && styles.chipTextActive]}>
-                  {CASH_DEPOSIT_TYPE_LABELS[t]}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <Choice
+            options={SUPPORTED_CASH_DEPOSIT_TYPES.map(t => ({ value: t, label: CASH_DEPOSIT_TYPE_LABELS[t] }))}
+            value={type}
+            onChange={setType}
+            style={{ marginBottom: 20 }}
+          />
 
           {/* Amount */}
           <Text style={styles.label}>Amount</Text>
@@ -182,32 +175,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
 
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 20,
-  },
-  chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radius.full,
-    backgroundColor: colors.slate100,
-    borderWidth: 1.5,
-    borderColor: colors.slate200,
-  },
-  chipActive: {
-    backgroundColor: colors.slateBtnBg,
-    borderColor: colors.slateBtnBg,
-  },
-  chipText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.slate700,
-  },
-  chipTextActive: {
-    color: '#fff',
-  },
 
   amountBox: {
     flexDirection: 'row',
