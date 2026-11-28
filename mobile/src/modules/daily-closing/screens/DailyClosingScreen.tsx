@@ -15,7 +15,6 @@ import { CashExpensesSection } from '@/modules/daily-closing/components/CashExpe
 import { CashDepositsSection } from '@/modules/daily-closing/components/CashDepositsSection';
 import { TodaysSalesSection } from '@/modules/daily-closing/components/TodaysSalesSection';
 import { JuiceLabSection } from '@/modules/daily-closing/components/JuiceLabSection';
-import { PosSummaryCard } from '@/modules/daily-closing/components/PosSummaryCard';
 import { StockSection } from '@/modules/daily-closing/components/StockSection';
 import { DailySummarySection } from '@/modules/daily-closing/components/DailySummarySection';
 import { colors, radius, shadow } from '@/core/ui/theme/colors';
@@ -93,7 +92,6 @@ export function DailyClosingScreen({ route, navigation }: Props) {
         <OpeningCashCard date={date} closing={closing ?? null} readonly={readonly} />
         <CashExpensesSection date={date} closing={closing ?? null} readonly={readonly} />
         <CashDepositsSection date={date} closing={closing ?? null} readonly={readonly} />
-        <PosSummaryCard date={date} closing={closing ?? null} readonly={readonly} />
         <TodaysSalesSection date={date} closing={closing ?? null} readonly={readonly} />
         <JuiceLabSection date={date} closing={closing ?? null} readonly={readonly} />
         <StockSection

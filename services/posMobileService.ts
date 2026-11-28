@@ -183,36 +183,3 @@ export async function listPosBills(db: Firestore, dateKey: string): Promise<Arra
   const millis = (b: Bill & { deviceCreatedAt?: Timestamp }) => (b.deviceCreatedAt ?? b.createdAt)?.toMillis?.() ?? 0;
   return Array.from(byId.values()).sort((a, b) => millis(b) - millis(a));
 }
-
-export interface PosDaySummary {
-  date: string;
-  billCount: number;
-  voidCount: number;
-  total: number;
-  cash: number;
-  upi: number;
-  card: number;
-  /** Cash part paid on UPI bills ("part paid in cash"). */
-  cashOnUpiBills: number;
-}
-
-/** Totals of the day's POS bills (void bills excluded) — a reference for Daily Closing. */
-export async function getPosDaySummary(db: Firestore, dateKey: string): Promise<PosDaySummary> {
-  const bills = await listPosBills(db, dateKey);
-  const s: PosDaySummary = { date: dateKey, billCount: 0, voidCount: 0, total: 0, cash: 0, upi: 0, card: 0, cashOnUpiBills: 0 };
-  for (const b of bills) {
-    if (b.status === "void") {
-      s.voidCount += 1;
-      continue;
-    }
-    s.billCount += 1;
-    s.total += b.grandTotal;
-    if (b.paymentMode === "Cash") s.cash += b.grandTotal;
-    else if (b.paymentMode === "UPI") {
-      s.upi += b.grandTotal - (b.cashCollected ?? 0);
-      s.cashOnUpiBills += b.cashCollected ?? 0;
-    } else if (b.paymentMode === "Card") s.card += b.grandTotal;
-  }
-  for (const k of ["total", "cash", "upi", "card", "cashOnUpiBills"] as const) s[k] = round2(s[k]);
-  return s;
-}
