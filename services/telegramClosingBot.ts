@@ -128,6 +128,8 @@ interface Link {
   uid: string;
   name: string;
   chatId: number;
+  /** Set by /check: the next photo before this time is only read, never drafted. */
+  checkUntil?: number | null;
 }
 
 const db = (): AdminFirestore => getAdminFirestore();
@@ -305,6 +307,8 @@ const HELP = `<b>Dajaj bot</b>
 <code>add Oil 180 Anees</code> — category, amount, note
 Stock numbers can be fixed on the website before saving there.
 
+🔍 <b>Check only</b>: send a sheet photo with the caption <code>check</code> (or send /check first). I read it and change nothing — for a day that's already closed, I list what differs from dajaj.in.
+
 /summary — show the closing again
 /cancel — throw this closing away (nothing saved)
 /status — which day is open
@@ -332,11 +336,76 @@ function imageFileId(message: TelegramMessage): string | null {
 
 const stockKey = (text: string) => text.toLowerCase().replace(/kabab|kabob/g, "kebab").replace(/[^a-z]/g, "");
 
+type SheetAnalysis = Awaited<ReturnType<typeof analyzeDailyClosingImage>>;
+type StockView = Awaited<ReturnType<typeof getDailyClosingStockView>>;
+type Extraction = SheetAnalysis["extraction"];
+
+/** Downloads the photo, turns it upright and reads it with the website's sheet reader. */
+async function readSheetPhoto(fileId: string, firestore: Parameters<typeof analyzeDailyClosingImage>[1]): Promise<SheetAnalysis> {
+  const { data } = await downloadFile(fileId);
+  const base64 = await prepareSheetImage(data);
+  return analyzeDailyClosingImage({ base64Data: base64, mimeType: "image/jpeg" }, firestore);
+}
+
+/** Turns the reader's output into the lines the closing needs (owner's rules applied). */
+function sheetToLines(extraction: Extraction, stockView: StockView | null) {
+  const expenses: DraftExpense[] = extraction.items
+    .filter((item) => !item.crossedOut)
+    .map((item) => {
+      const isSalary = item.categoryName?.toLowerCase() === "salary";
+      const remark = isSalary ? item.rawLabel.replace(/\s*[–-]\s*salary$/i, "").trim() : item.rawLabel.trim();
+      return {
+        label: item.rawLabel,
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        amount: item.amount,
+        remarks: remark.toLowerCase() === (item.categoryName ?? "").toLowerCase() ? "" : remark,
+      };
+    });
+
+  const deposits: DraftDeposit[] = extraction.deposits.map((d) => ({
+    type: d.type as CashDepositType,
+    typeLabel: d.typeLabel,
+    amount: d.amount,
+    remarks: "",
+  }));
+
+  let juiceLab: Draft["juiceLab"] = null;
+  if (extraction.juiceLab?.revenue != null) {
+    const { revenue, collected, pending } = extraction.juiceLab;
+    juiceLab = { revenue, collected: collected ?? (pending != null ? Math.max(0, revenue - pending) : 0) };
+  }
+
+  const stock: DraftStockRow[] = [];
+  for (const row of extraction.stock) {
+    if (!row.itemId || !row.itemName) continue;
+    const perUnit = ORDER_PIECES_PER_UNIT[stockKey(row.itemName)];
+    const order = row.order !== null && perUnit ? row.order * perUnit : row.order;
+    const expected = stockView?.hasPreviousStock ? stockView.expectedOpening[row.itemId] ?? null : null;
+    const mismatch = expected !== null && row.opening !== null && Math.abs(expected - row.opening) > 0.001;
+    stock.push({
+      itemId: row.itemId,
+      itemName: row.itemName,
+      opening: row.opening,
+      closing: row.closing,
+      order,
+      orderNote: row.order !== null && perUnit ? `${row.order} × ${perUnit} pieces` : null,
+      expectedOpening: expected,
+      mismatchReason: mismatch ? STOCK_MISMATCH_REASON : null,
+    });
+  }
+
+  const shawarma = extraction.shawarma
+    ? Object.fromEntries(Object.entries(extraction.shawarma).filter(([, v]) => v !== null).map(([k, v]) => [k, v as number]))
+    : null;
+
+  const closingCash = extraction.closingLine ? extraction.closingLine.amount * extraction.closingLine.sign : null;
+  return { expenses, deposits, juiceLab, stock, shawarma, closingCash };
+}
+
 async function startFromSheet(chatId: number, link: Link, fullName: string, fileId: string): Promise<void> {
   await sendMessage(chatId, "📷 Reading the sheet… this takes about 30 seconds.");
   await sendTyping(chatId);
-  const { data } = await downloadFile(fileId);
-  const base64 = await prepareSheetImage(data);
 
   const { firestore, cleanup } = await firestoreAsStaff(link.uid);
   try {
@@ -355,7 +424,7 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
       return;
     }
 
-    const { extraction, categories, aiError } = await analyzeDailyClosingImage({ base64Data: base64, mimeType: "image/jpeg" }, firestore);
+    const { extraction, categories, aiError } = await readSheetPhoto(fileId, firestore);
     if (!extraction.readable) {
       await sendMessage(chatId, `❌ ${esc(aiError ?? "I couldn't read that photo.")}\n\nTake the photo flat, in good light, with the whole sheet in the frame, and send it again.`);
       return;
@@ -364,7 +433,10 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
     const warnings: string[] = [];
     if (aiError) warnings.push(aiError);
     if (extraction.date && extraction.date < date) {
-      await sendMessage(chatId, `This sheet is dated ${esc(dayLabel(extraction.date))}, which is already closed. The next open day is ${esc(dayLabel(date))}.`);
+      await sendMessage(
+        chatId,
+        `This sheet is dated ${esc(dayLabel(extraction.date))}, which is already closed. The next open day is ${esc(dayLabel(date))}.\n\nTo compare it with what's saved, send it again with the caption <code>check</code>.`,
+      );
       return;
     }
     if (extraction.date && extraction.date > date) {
@@ -374,56 +446,7 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
     if (!extraction.date) warnings.push(`I couldn't read the date on the sheet. I'm filling ${dayLabel(date)} — the next open day.`);
 
     const stockView = await getDailyClosingStockView(date, firestore);
-
-    const expenses: DraftExpense[] = extraction.items
-      .filter((item) => !item.crossedOut)
-      .map((item) => {
-        const isSalary = item.categoryName?.toLowerCase() === "salary";
-        const remark = isSalary ? item.rawLabel.replace(/\s*[–-]\s*salary$/i, "").trim() : item.rawLabel.trim();
-        return {
-          label: item.rawLabel,
-          categoryId: item.categoryId,
-          categoryName: item.categoryName,
-          amount: item.amount,
-          remarks: remark.toLowerCase() === (item.categoryName ?? "").toLowerCase() ? "" : remark,
-        };
-      });
-
-    const deposits: DraftDeposit[] = extraction.deposits.map((d) => ({
-      type: d.type as CashDepositType,
-      typeLabel: d.typeLabel,
-      amount: d.amount,
-      remarks: "",
-    }));
-
-    let juiceLab: Draft["juiceLab"] = null;
-    if (extraction.juiceLab?.revenue != null) {
-      const { revenue, collected, pending } = extraction.juiceLab;
-      juiceLab = { revenue, collected: collected ?? (pending != null ? Math.max(0, revenue - pending) : 0) };
-    }
-
-    const stock: DraftStockRow[] = [];
-    for (const row of extraction.stock) {
-      if (!row.itemId || !row.itemName) continue;
-      const perUnit = ORDER_PIECES_PER_UNIT[stockKey(row.itemName)];
-      const order = row.order !== null && perUnit ? row.order * perUnit : row.order;
-      const expected = stockView.hasPreviousStock ? stockView.expectedOpening[row.itemId] ?? null : null;
-      const mismatch = expected !== null && row.opening !== null && Math.abs(expected - row.opening) > 0.001;
-      stock.push({
-        itemId: row.itemId,
-        itemName: row.itemName,
-        opening: row.opening,
-        closing: row.closing,
-        order,
-        orderNote: row.order !== null && perUnit ? `${row.order} × ${perUnit} pieces` : null,
-        expectedOpening: expected,
-        mismatchReason: mismatch ? STOCK_MISMATCH_REASON : null,
-      });
-    }
-
-    const shawarma = extraction.shawarma
-      ? Object.fromEntries(Object.entries(extraction.shawarma).filter(([, v]) => v !== null).map(([k, v]) => [k, v as number]))
-      : null;
+    const lines = sheetToLines(extraction, stockView);
 
     const draft: Draft = {
       uid: link.uid,
@@ -432,12 +455,7 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
       openingCash: day.openingCash,
       sheetOpening: extraction.openingBalance,
       categories: categories.map((c) => ({ id: c.id, name: c.name })),
-      expenses,
-      deposits,
-      juiceLab,
-      stock,
-      shawarma,
-      closingCash: extraction.closingLine ? extraction.closingLine.amount * extraction.closingLine.sign : null,
+      ...lines,
       upi: null,
       zomato: null,
       swiggy: null,
@@ -446,11 +464,132 @@ async function startFromSheet(chatId: number, link: Link, fullName: string, file
       saved: { expenses: false, deposits: 0 },
     };
     await db().collection(DRAFTS).doc(String(chatId)).set(draft);
-    console.log(`[telegram] ${fullName} started closing ${date} (${expenses.length} expenses)`);
+    console.log(`[telegram] ${fullName} started closing ${date} (${lines.expenses.length} expenses)`);
     await showSummary(chatId, draft);
   } finally {
     await cleanup();
   }
+}
+
+// ── Check mode: read a sheet, change nothing ───────────────────────────────
+
+const CHECK_WINDOW_MS = 10 * 60 * 1000;
+const SHAWARMA_LABEL: Record<string, string> = { khubbusRoll: "Khubbus roll", khubbusPlate: "Khubbus plate", rumaliRoll: "Rumali roll", rumaliPlate: "Rumali plate" };
+
+/** Caption "check" (or "/check", "check only", …) on the photo. */
+function wantsCheck(caption: string | undefined): boolean {
+  return /^\s*\/?check\b/i.test(caption ?? "");
+}
+
+/** Reads the sheet and reports it; for a closed day, lists differences from what's saved. Never creates a draft or writes anything. */
+async function checkSheet(chatId: number, link: Link, fileId: string): Promise<void> {
+  await sendMessage(chatId, "🔍 Check only — I'll read the sheet and change nothing. About 30 seconds…");
+  await sendTyping(chatId);
+
+  const { firestore, cleanup } = await firestoreAsStaff(link.uid);
+  try {
+    const { extraction, aiError } = await readSheetPhoto(fileId, firestore);
+    if (!extraction.readable) {
+      await sendMessage(chatId, `❌ ${esc(aiError ?? "I couldn't read that photo.")}\n\nTake the photo flat, in good light, with the whole sheet in the frame.`);
+      return;
+    }
+    const date = extraction.date;
+    const saved = date ? await getDailyClosingView(date, firestore) : null;
+    const stockView = date ? await getDailyClosingStockView(date, firestore) : null;
+    const sheet = sheetToLines(extraction, stockView);
+
+    const out: string[] = [];
+    out.push(`🔍 <b>Sheet check — ${date ? esc(dayLabel(date)) : "date not readable"}</b>`, "<i>Nothing was saved or drafted.</i>");
+    if (aiError) out.push(`⚠️ ${esc(aiError)}`);
+
+    out.push("", "<b>What the sheet says</b>");
+    out.push(`Opening balance: ${rupees(extraction.openingBalance)}`);
+    if (sheet.expenses.length === 0) out.push("Expenses: none");
+    sheet.expenses.forEach((e, i) => {
+      out.push(`${i + 1}. ${e.categoryName ? esc(e.categoryName) : "⚠️ no category"}${e.remarks ? ` · ${esc(e.remarks)}` : ""} — ${e.amount === null ? "⚠️ no amount" : rupees(e.amount)}`);
+    });
+    for (const d of sheet.deposits) out.push(`${esc(d.typeLabel)} deposit — ${rupees(d.amount)}`);
+    if (sheet.juiceLab) out.push(`Juice Lab: revenue ${rupees(sheet.juiceLab.revenue)} · cash taken ${rupees(sheet.juiceLab.collected)}`);
+    for (const r of sheet.stock) {
+      out.push(`${esc(r.itemName)}: ${r.opening ?? "—"} / ${r.closing ?? "—"} / ${r.order ?? "—"}${r.orderNote ? ` (${esc(r.orderNote)})` : ""}`);
+    }
+    if (sheet.shawarma) {
+      const s = sheet.shawarma;
+      out.push(`Shawarma — Khubbus ${s.khubbusRoll ?? 0} roll, ${s.khubbusPlate ?? 0} plate · Rumali ${s.rumaliRoll ?? 0} roll, ${s.rumaliPlate ?? 0} plate`);
+    }
+    out.push(`Closing cash: <b>${rupees(sheet.closingCash)}</b>`);
+
+    if (!date) {
+      out.push("", "I can't compare with dajaj.in without the date.");
+    } else if (!saved?.locked) {
+      out.push("", `${esc(dayLabel(date))} isn't closed on dajaj.in yet, so there's nothing saved to compare.`);
+    } else {
+      out.push("", "<b>Compared with dajaj.in</b>", ...compareWithSaved(sheet, extraction.openingBalance, saved, stockView));
+    }
+    await sendMessage(chatId, out.join("\n"));
+  } finally {
+    await cleanup();
+  }
+}
+
+function compareWithSaved(
+  sheet: ReturnType<typeof sheetToLines>,
+  sheetOpening: number | null,
+  saved: Awaited<ReturnType<typeof getDailyClosingView>>,
+  stockView: StockView | null,
+): string[] {
+  const diffs: string[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+  if (sheetOpening !== null && !near(sheetOpening, saved.openingCash)) {
+    diffs.push(`Opening: sheet ${rupees(sheetOpening)}, saved ${rupees(saved.openingCash)}`);
+  }
+
+  // Expenses: match lines by category + amount; whatever is left over differs.
+  const savedLeft = saved.expenses.map((e) => ({ cat: e.categoryName.toLowerCase(), name: e.categoryName, amount: e.amount, remarks: e.remarks }));
+  const sheetOnly: string[] = [];
+  for (const e of sheet.expenses) {
+    if (e.amount === null) continue;
+    const i = savedLeft.findIndex((s) => s.cat === (e.categoryName ?? "").toLowerCase() && near(s.amount, e.amount as number));
+    if (i >= 0) savedLeft.splice(i, 1);
+    else sheetOnly.push(`${e.categoryName ?? e.label} ${rupees(e.amount)}`);
+  }
+  if (sheetOnly.length) diffs.push(`On the sheet but not saved: ${esc(sheetOnly.join(", "))}`);
+  if (savedLeft.length) diffs.push(`Saved but not on the sheet: ${esc(savedLeft.map((s) => `${s.name}${s.remarks ? ` (${s.remarks})` : ""} ${rupees(s.amount)}`).join(", "))}`);
+
+  const sheetDeposits = sheet.deposits.reduce((t, d) => t + (d.amount ?? 0), 0);
+  if (!near(sheetDeposits, saved.depositTotal)) diffs.push(`Deposits: sheet ${rupees(sheetDeposits)}, saved ${rupees(saved.depositTotal)}`);
+
+  const juiceRevenue = sheet.juiceLab?.revenue ?? 0;
+  const juiceCollected = sheet.juiceLab?.collected ?? 0;
+  if (!near(juiceRevenue, saved.juiceLabRevenue)) diffs.push(`Juice Lab revenue: sheet ${rupees(juiceRevenue)}, saved ${rupees(saved.juiceLabRevenue)}`);
+  if (!near(juiceCollected, saved.juiceLabCollected)) diffs.push(`Juice Lab cash taken: sheet ${rupees(juiceCollected)}, saved ${rupees(saved.juiceLabCollected)}`);
+
+  const savedStock = new Map((stockView?.stock ?? []).map((r) => [r.itemId, r]));
+  for (const r of sheet.stock) {
+    const s = savedStock.get(r.itemId);
+    for (const field of ["opening", "closing", "order"] as const) {
+      const a = r[field];
+      const b = s?.[field] ?? null;
+      if (a !== b && !(a !== null && b !== null && Math.abs(a - b) < 0.001)) {
+        diffs.push(`${esc(r.itemName)} ${field}: sheet ${a ?? "—"}, saved ${b ?? "—"}`);
+      }
+    }
+  }
+  if (sheet.shawarma && stockView) {
+    for (const [key, value] of Object.entries(sheet.shawarma)) {
+      const savedValue = (stockView.shawarmaSold as unknown as Record<string, number | null | undefined>)[key] ?? 0;
+      if (value !== savedValue) diffs.push(`Shawarma ${SHAWARMA_LABEL[key] ?? key}: sheet ${value}, saved ${savedValue}`);
+    }
+  }
+
+  if (sheet.closingCash !== null && saved.closingCash !== null && !near(sheet.closingCash, saved.closingCash)) {
+    const flipped = near(sheet.closingCash, -saved.closingCash) ? " (opposite sign)" : "";
+    diffs.push(`Closing cash: sheet ${rupees(sheet.closingCash)}, saved ${rupees(saved.closingCash)}${flipped}`);
+  }
+
+  diffs.push(`Saved total revenue: ${rupees(saved.totalRevenue)} (online sales aren't on the sheet, so they aren't compared)`);
+  return diffs.length === 1 ? ["✅ Everything on the sheet matches what's saved.", diffs[0]] : diffs.map((d) => `• ${d}`);
 }
 
 // ── Sales screenshots ──────────────────────────────────────────────────────
@@ -729,6 +868,11 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
 
   const fileId = imageFileId(message);
   if (fileId) {
+    if (wantsCheck(message.caption) || (link.checkUntil ?? 0) > Date.now()) {
+      if (link.checkUntil) await db().collection(LINKS).doc(String(from.id)).update({ checkUntil: null });
+      await checkSheet(chatId, link, fileId);
+      return;
+    }
     const draft = await getDraft(chatId);
     if (!draft || draft.uid !== link.uid) await startFromSheet(chatId, link, fullName, fileId);
     else await readScreenshot(chatId, draft, fileId);
@@ -738,6 +882,11 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   const lower = text.toLowerCase();
   if (lower === "/start" || lower === "/help" || lower === "help") {
     await sendMessage(chatId, HELP);
+    return;
+  }
+  if (lower === "/check" || lower === "check") {
+    await db().collection(LINKS).doc(String(from.id)).update({ checkUntil: Date.now() + CHECK_WINDOW_MS });
+    await sendMessage(chatId, "🔍 Check only: send the sheet photo now. I'll read it and change nothing.");
     return;
   }
   if (lower === "/unlink") {

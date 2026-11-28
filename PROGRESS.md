@@ -34,7 +34,7 @@ Dajaj is the owner's restaurant in Bengaluru. This repo is:
 
 ---
 
-## 1b. Telegram closing bot — built 28 Nov 2026 (not deployed yet)
+## 1b. Telegram closing bot — built and deployed 28 Nov 2026
 
 Staff send a photo of the Daily Closing & Stock sheet to the bot, then PhonePe / Zomato / Swiggy screenshots (or type `upi 5400` etc.), check the summary and tap **Save closing**.
 - Code: `services/telegramClosingBot.ts` (flow, commands, save), `app/api/webhooks/telegram/route.ts` (webhook, checks the secret header), `lib/telegram/api.ts`, `lib/telegram/actAsStaff.ts` (signs in AS the linked staff member: custom token → ID token → same client Firestore as mobile routes, so rules + audit log apply), `lib/geminiSalesScreenshot.ts` (reads the dashboard figure).
@@ -44,7 +44,8 @@ Staff send a photo of the Daily Closing & Stock sheet to the bot, then PhonePe /
 - Firestore (Admin SDK only, default-deny rules keep clients out): `telegram_links`, `telegram_link_codes`, `telegram_drafts`, `telegram_updates` (dedupe of Telegram retries).
 - Env on Vercel: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`. After deploy, register the webhook once:
   `curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" -d url=https://www.dajaj.in/api/webhooks/telegram -d secret_token=$TELEGRAM_WEBHOOK_SECRET -d 'allowed_updates=["message","callback_query"]'`
-- Not done yet: real-bot end-to-end test; the Dajaj Team app has no Telegram link button (web only).
+- **Check mode**: photo with caption `check` (or `/check` then a photo within 10 min) → reads the sheet, makes no draft, saves nothing; for a closed day lists differences from what is saved (expenses, deposits, Juice Lab, stock, shawarma, closing cash incl. sign flips).
+- Live since 28 Nov 2026: webhook set, owner linked and tested `/status`. Not done yet: a full closing saved through the bot; the Dajaj Team app has no Telegram link button (web only).
 
 ## 2. Roles and permissions (custom roles) — built 27–28 Nov 2026
 
