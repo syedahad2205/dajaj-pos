@@ -34,6 +34,18 @@ Dajaj is the owner's restaurant in Bengaluru. This repo is:
 
 ---
 
+## 1b. Telegram closing bot — built 28 Nov 2026 (not deployed yet)
+
+Staff send a photo of the Daily Closing & Stock sheet to the bot, then PhonePe / Zomato / Swiggy screenshots (or type `upi 5400` etc.), check the summary and tap **Save closing**.
+- Code: `services/telegramClosingBot.ts` (flow, commands, save), `app/api/webhooks/telegram/route.ts` (webhook, checks the secret header), `lib/telegram/api.ts`, `lib/telegram/actAsStaff.ts` (signs in AS the linked staff member: custom token → ID token → same client Firestore as mobile routes, so rules + audit log apply), `lib/geminiSalesScreenshot.ts` (reads the dashboard figure).
+- Sheet reading = the website's Read from Image (`services/dailyClosingImageService.ts`); photo turned upright server-side with `sharp` (added for this).
+- Bot-only rules: Tikka order × 8 and Tandoori Kebab order × 4 (sheet writes chickens); stock opening ≠ expected → reason "Opening as per daily sheet"; refuses a day that already has expenses/deposits (from the website) or a sheet dated for another day.
+- Linking: Staff & Roles → **Telegram link** next to a person (Admin only) → one-time 24 h `t.me/<bot>?start=<code>` link. Needs Daily Closing **Edit** in their role. Paused staff are refused. `/unlink` in the bot disconnects.
+- Firestore (Admin SDK only, default-deny rules keep clients out): `telegram_links`, `telegram_link_codes`, `telegram_drafts`, `telegram_updates` (dedupe of Telegram retries).
+- Env on Vercel: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`. After deploy, register the webhook once:
+  `curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" -d url=https://www.dajaj.in/api/webhooks/telegram -d secret_token=$TELEGRAM_WEBHOOK_SECRET -d 'allowed_updates=["message","callback_query"]'`
+- Not done yet: real-bot end-to-end test; the Dajaj Team app has no Telegram link button (web only).
+
 ## 2. Roles and permissions (custom roles) — built 27–28 Nov 2026
 
 Owner's decisions: **Admin = fixed full access**; old Managers moved to an **editable ready-made "Manager" role**; **only Admins manage staff & roles**.
