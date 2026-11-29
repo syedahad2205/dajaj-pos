@@ -95,6 +95,23 @@ Earlier highlights: bill sharing as a light DAJAJ-branded PDF with optional cust
 - **China mainland removed** from availability (its two compliance forms blocked submission).
 - To release after approval (release type MANUAL): `POST /v1/appStoreVersionReleaseRequests` for version id `65d777e0-2cba-4840-ad8b-e709d82ffe6f` (or the Release button in App Store Connect).
 
+## 4b. Building on GitHub Actions (preferred since 29 Nov 2026, keeps the Mac's disk/CPU free)
+
+Workflow `.github/workflows/build.yml` ("Build app"), manual only:
+
+```bash
+gh workflow run build.yml -R syedahad2205/dajaj-pos -f platform=both -f build_number=7
+gh run watch -R syedahad2205/dajaj-pos      # then: gh run download <run id> -R syedahad2205/dajaj-pos
+```
+
+- `platform` = android / ios / both. `build_number` sets iOS `CURRENT_PROJECT_VERSION`, Android `versionCode` and the in-app `BUILD_NUMBER` **on the runner only** (the repo is not bumped; bump it in a commit afterwards if you want the repo to match). Empty = whatever the repo has. Every TestFlight upload needs a new number.
+- **iOS** (`xcode-27` runner, ~12 min): archives `DajajFinance` Release with manual signing (Apple Distribution cert + profile "Dajaj Team App Store"), exports the .ipa, uploads to TestFlight with `altool` + ASC key RMXMGB2VWR (`upload` input, default on). Never submits for review. The .ipa is also kept as artifact `dajaj-ios-N` (14 days); on failure `archive.log` is kept as `dajaj-ios-log-N`.
+- **Android** (ubuntu, ~13 min): `./gradlew bundleRelease` signed with the upload key (fails if it would be debug-signed); .aab is artifact `dajaj-android-N` → drag into Play Console → Internal testing (no Play API key yet).
+- Repo secrets: `IOS_DIST_P12_B64` / `IOS_DIST_P12_PASSWORD` (p12 made from `~/dajaj-build/signing/dist.key` + `dist.pem`), `IOS_PROFILE_B64`, `ASC_API_KEY_P8`, `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PROPERTIES` (copy of `~/dajaj-build/signing/android/keystore.properties`; storeFile is rewritten on the runner). Re-set with `gh secret set NAME -R syedahad2205/dajaj-pos < file` when the cert/profile is renewed (both expire 27 Nov 2027).
+- Xcode 27 fixes done **only on the runner** (the Mac's Xcode 26 build is unchanged): deployment target raised to iOS 15.0 for every target (Xcode 27 rejects RN 0.75's 13.4), so CI builds need iOS 15+; and the app's `$(TOOLCHAIN_DIR)/usr/lib/swift` search path is pointed at XcodeDefault.xctoolchain (on Xcode 27 it resolved to the Metal toolchain → `swiftCompatibility56` link error). Also overrides `.xcode.env.local` (Mac's Homebrew node path).
+- First runs: iOS build 6 uploaded to TestFlight 29 Nov (run 46230061822); Android versionCode 6 .aab in run 46227357120 (not yet in Play).
+- GitHub Free: macOS minutes count ×10, so an iOS run costs ~120 of the 2,000 monthly minutes (shared with the games).
+
 ## 5. Build / dev notes (gotchas)
 
 - The repo path has a space (`dajaj pos`): React Native scripts break → fixed by `mobile/patches/*.patch` (applied by patch-package on `npm install`). Release archive must run from `/Users/syed/dajaj-pos` (symlink).
