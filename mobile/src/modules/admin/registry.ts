@@ -16,6 +16,7 @@ import { OwnerWithdrawalsScreen } from '@/modules/admin/finance/OwnerWithdrawals
 import { AuditLogScreen } from '@/modules/admin/finance/AuditLogScreen';
 import { DefaultsScreen } from '@/modules/admin/finance/DefaultsScreen';
 import { ReportsScreen } from '@/modules/admin/finance/ReportsScreen';
+import { ExpenseTrendsScreen } from '@/modules/admin/finance/ExpenseTrendsScreen';
 import { QuickEntryActivityScreen } from '@/modules/admin/finance/QuickEntryActivityScreen';
 import { QuickEntryScreen } from '@/modules/admin/finance/QuickEntryScreen';
 import { LocksScreen } from '@/modules/admin/finance/LocksScreen';
@@ -57,6 +58,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   { key: 'quick-entry-activity', feature: 'quickEntryActivity', section: 'Finance', title: 'Quick entry activity', description: 'What was entered, by whom', screen: QuickEntryActivityScreen },
   { key: 'passbook', feature: 'accounts', section: 'Finance', title: 'Passbook', description: 'Running balance per account', screen: AccountsScreen },
   { key: 'reports', feature: 'reports', section: 'Finance', title: 'Reports (P&L)', description: 'Profit and loss by period', screen: ReportsScreen },
+  { key: 'expenseTrends', feature: 'reports', section: 'Finance', title: 'Expense trends', description: 'Each expense, month by month — compare any', screen: ExpenseTrendsScreen },
   { key: 'accounts', feature: 'accounts', section: 'Finance', title: 'Accounts & statements', description: 'Balances, and each account\'s statement', screen: AccountsScreen },
   { key: 'categories', feature: 'categories', section: 'Finance', title: 'Categories', description: 'Expense and income categories', screen: CategoriesScreen },
   { key: 'vendors', feature: 'vendors', section: 'Finance', title: 'Vendors', description: 'Suppliers and what you owe them', screen: VendorsScreen },

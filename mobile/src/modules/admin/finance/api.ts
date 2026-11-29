@@ -5,6 +5,7 @@
  * services exactly.
  */
 import { serverApi } from '@/core/api/serverApi';
+import type { ExpenseTrends } from '@shared/finance/expenseTrends';
 
 export type TxnType = 'income' | 'expense' | 'transfer' | 'owner_withdrawal';
 
@@ -215,6 +216,9 @@ export const financeApi = {
   ownerWithdrawals: () => serverApi<{ withdrawals: Txn[] }>('GET', '/finance/owner-withdrawals').then((r) => r.withdrawals),
   auditLogs: () => serverApi<{ logs: AuditLog[] }>('GET', '/finance/audit-logs').then((r) => r.logs),
   pnl: (dateFrom: string, dateTo: string) => serverApi<PnlReport>('GET', '/finance/reports/pnl', undefined, { dateFrom, dateTo }),
+  /** Expenses per category per month (same report as the website's Reports page). */
+  expenseTrends: (months: number) =>
+    serverApi<{ trends: ExpenseTrends }>('GET', '/finance/reports/expense-trends', undefined, { months: String(months) }).then((r) => r.trends),
   quickEntryActivity: () => serverApi<{ logs: QuickEntryActivity[] }>('GET', '/finance/quick-entry/activity').then((r) => r.logs),
   /** Read a payment screenshot/receipt photo with AI (same reader as the website). */
   analyzeQuickEntry: (imageBase64: string, mimeType: string) =>

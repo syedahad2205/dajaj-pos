@@ -8,6 +8,8 @@ import { formatCurrency, formatDateDisplay, todayDateKey } from "@/lib/financeFo
 import { roundCurrency } from "@/lib/finance";
 import FinanceNav from "@/components/finance/FinanceNav";
 import NativeDateField from "@/components/ui/NativeDateField";
+import NativeSelectField from "@/components/ui/NativeSelectField";
+import ExpenseTrends from "@/components/finance/ExpenseTrends";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -279,11 +281,11 @@ export default function FinanceReportsPage() {
   const [error, setError] = useState("");
 
   const presets = [
-    { label: "This Month", from: firstDayOfThisMonth(), to: todayDateKey() },
-    { label: "Last Month", from: firstDayOfLastMonth(), to: lastDayOfLastMonth() },
-    { label: "Last 7 Days", from: nDaysAgo(6), to: todayDateKey() },
-    { label: "Last 30 Days", from: nDaysAgo(29), to: todayDateKey() },
-    { label: "Last 90 Days", from: nDaysAgo(89), to: todayDateKey() },
+    { label: "This month", from: firstDayOfThisMonth(), to: todayDateKey() },
+    { label: "Last month", from: firstDayOfLastMonth(), to: lastDayOfLastMonth() },
+    { label: "Last 7 days", from: nDaysAgo(6), to: todayDateKey() },
+    { label: "Last 30 days", from: nDaysAgo(29), to: todayDateKey() },
+    { label: "Last 90 days", from: nDaysAgo(89), to: todayDateKey() },
   ];
 
   const generate = async () => {
@@ -335,24 +337,34 @@ export default function FinanceReportsPage() {
 
         {/* Date Range + Presets + Generate */}
         <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {presets.map((p) => (
-              <button
-                key={p.label}
-                onClick={() => {
-                  setDateFrom(p.from);
-                  setDateTo(p.to);
-                }}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  dateFrom === p.from && dateTo === p.to
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+          {(() => {
+            const active = presets.find((p) => dateFrom === p.from && dateTo === p.to);
+            return (
+              <div className="max-w-[260px]">
+                <label className="mb-1 block text-xs font-semibold text-slate-500">Period</label>
+                <NativeSelectField
+                  value={active?.label ?? "custom"}
+                  onChange={(e) => {
+                    const p = presets.find((x) => x.label === e.target.value);
+                    if (p) {
+                      setDateFrom(p.from);
+                      setDateTo(p.to);
+                    }
+                  }}
+                  displayValue={active?.label ?? "Custom dates"}
+                >
+                  {presets.map((p) => (
+                    <option key={p.label} value={p.label}>
+                      {p.label}
+                    </option>
+                  ))}
+                  <option value="custom" disabled>
+                    Custom dates (pick below)
+                  </option>
+                </NativeSelectField>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap items-end gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-500">From</label>
@@ -786,6 +798,9 @@ export default function FinanceReportsPage() {
             </section>
           </>
         )}
+
+        {/* Expenses by category, month by month — its own range, independent of the P&L dates above. */}
+        <ExpenseTrends />
       </div>
     </main>
   );
