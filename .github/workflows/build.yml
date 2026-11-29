@@ -142,6 +142,9 @@ jobs:
           # Xcode 27 rejects deployment targets below iOS 15.0 (RN 0.75 sets 13.4), so the command line raises it for every target.
           # App target only: manual signing with the App Store profile (the repo keeps automatic signing for local work).
           sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual; PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\"; \"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"Apple Distribution\";/" "$PBXPROJ"
+          # On Xcode 27 $(TOOLCHAIN_DIR) resolves to the Metal toolchain, so the linker misses swiftCompatibility56; use the default toolchain.
+          sed -i '' 's#\$(TOOLCHAIN_DIR)/usr/lib/swift/\$(PLATFORM_NAME)#$(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME)#' "$PBXPROJ"
+          grep -m1 'XcodeDefault.xctoolchain/usr/lib/swift' "$PBXPROJ"
           if [ -n "${{ inputs.build_number }}" ]; then
             sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = ${{ inputs.build_number }};/" "$PBXPROJ"
             sed -i '' -E "s/BUILD_NUMBER = '[0-9]+'/BUILD_NUMBER = '${{ inputs.build_number }}'/" mobile/src/core/diagnostics/deviceInfo.ts
