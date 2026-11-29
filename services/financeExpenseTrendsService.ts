@@ -6,6 +6,19 @@ import { getPostedTransactionsForRange } from "@/services/financeTransactionsSer
 import { getFinanceDefaultsMap } from "@/services/financeDefaultsService";
 import type { ExpenseTrendCategory, ExpenseTrendEntry, ExpenseTrends } from "@/shared/finance/expenseTrends";
 
+const GENERIC = new Set(["", "expense", "quick entry payment"]);
+
+/** A useful name for a ledger expense: its description unless that's just "Expense", then payee / vendor / note / subcategory. */
+function entryLabel(t: { description: string; remarks: string; vendorName: string | null; subcategoryName: string | null; categoryName: string | null; paymentMethod: string | null }): string {
+  const useful = (v: string | null | undefined) => {
+    const text = v?.trim() ?? "";
+    return text && !GENERIC.has(text.toLowerCase()) && text.toLowerCase() !== (t.categoryName ?? "").toLowerCase() ? text : null;
+  };
+  const payee = /Payee:\s*([^·]+)/.exec(t.remarks ?? "")?.[1]?.trim();
+  const note = (t.remarks ?? "").split("·").map((x) => x.trim()).find((x) => x && !/^Payee:|^Recorded via/i.test(x));
+  return useful(t.description) ?? useful(t.vendorName) ?? (payee ? `Payment to ${payee}` : null) ?? useful(note) ?? useful(t.subcategoryName) ?? (t.paymentMethod ? `${t.categoryName ?? "Expense"} · ${t.paymentMethod.toUpperCase()}` : "Expense");
+}
+
 /**
  * Expenses per category per month, for the last `months` months (including
  * the current one). Counts expenses exactly like the Finance Dashboard and
@@ -62,7 +75,7 @@ export async function getExpenseTrends(months: number, db: Firestore, today: str
     if (!c.locked) continue;
     for (const e of c.expenses) add(e.categoryName || "Uncategorized", c.date, e.remarks || e.subcategoryName || "Daily Closing", e.amount);
   }
-  for (const t of ledgerExpenses) add(t.categoryName ?? "Uncategorized", t.date, t.description || t.remarks || "Expense", t.amount);
+  for (const t of ledgerExpenses) add(t.categoryName ?? "Uncategorized", t.date, entryLabel(t), t.amount);
 
   const categories: ExpenseTrendCategory[] = [...byCategory.entries()]
     .map(([name, row]) => ({

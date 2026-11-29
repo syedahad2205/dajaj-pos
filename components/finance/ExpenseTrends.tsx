@@ -483,11 +483,9 @@ function CategoryDetail({
                   fill={SERIES_COLORS[0]}
                   opacity={on ? 1 : 0.55}
                 />
-                {on || i === values.length - 1 ? (
-                  <text x={cx} y={y(v) - 5} textAnchor="middle" fontSize={11} fontWeight={700} fill="#0f172a">
-                    {compactRupees(v)}
-                  </text>
-                ) : null}
+                <text x={cx} y={y(v) - 5} textAnchor="middle" fontSize={11} fontWeight={on ? 800 : 600} fill={on ? "#0f172a" : "#475569"}>
+                  {compactRupees(v)}
+                </text>
                 <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill={on ? "#0f172a" : "#64748b"} fontWeight={on ? 700 : 400}>
                   {monthLabel(months[i], i === 0 || months[i].endsWith("-01"))}
                 </text>

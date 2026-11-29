@@ -379,11 +379,9 @@ function CategoryDetail({
                     opacity={on ? 1 : 0.55}
                   />
                 ) : null}
-                {on ? (
-                  <SvgText x={cx} y={y(v) - 5} fontSize={10} fontWeight="700" fill={colors.slate900} textAnchor="middle">
-                    {compactRupees(v)}
-                  </SvgText>
-                ) : null}
+                <SvgText x={cx} y={y(v) - 5} fontSize={10} fontWeight={on ? '800' : '600'} fill={on ? colors.slate900 : colors.slate600} textAnchor="middle">
+                  {compactRupees(v)}
+                </SvgText>
                 <SvgText x={cx} y={H - 6} fontSize={10} fill={on ? colors.slate900 : colors.slate500} fontWeight={on ? '700' : '400'} textAnchor="middle">
                   {monthLabel(months[i])}
                 </SvgText>
