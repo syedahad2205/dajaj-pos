@@ -16,6 +16,7 @@ import type { ExpenseTrendCategory, ExpenseTrendEntry, ExpenseTrends } from "@/s
  *     not auto-posted by Daily Closing (pnlLedgerTransactions) — so the
  *     "Daily Closing Cash Expenses" lump is never counted on top.
  * Deposits (Pigmi) and owner withdrawals are not expenses and stay out.
+ * Leading months with no expenses at all are dropped (at least 2 months stay).
  */
 export async function getExpenseTrends(months: number, db: Firestore, today: string = toDateKey()): Promise<ExpenseTrends> {
   const count = Math.min(24, Math.max(2, Math.round(months)));
@@ -74,9 +75,13 @@ export async function getExpenseTrends(months: number, db: Firestore, today: str
     }))
     .sort((a, b) => b.total - a.total);
 
+  // Months before the first recorded expense (before Finance was in use) would
+  // show as ₹0 and make every line climb from nothing — leave them out.
+  const monthTotals = monthKeys.map((_, i) => roundCurrency(categories.reduce((s, c) => s + c.totals[i], 0)));
+  const first = Math.min(Math.max(0, monthTotals.findIndex((t) => t > 0)), Math.max(0, monthKeys.length - 2));
   return {
-    months: monthKeys,
-    categories,
-    monthTotals: monthKeys.map((_, i) => roundCurrency(categories.reduce((s, c) => s + c.totals[i], 0))),
+    months: monthKeys.slice(first),
+    categories: categories.map((c) => ({ ...c, totals: c.totals.slice(first) })),
+    monthTotals: monthTotals.slice(first),
   };
 }
