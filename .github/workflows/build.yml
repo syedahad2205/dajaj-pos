@@ -1,0 +1,180 @@
+# Builds the Dajaj Team staff app (React Native, mobile/) on GitHub's machines, so the Mac's disk and CPU stay free.
+# Run it from GitHub: Actions -> "Build app" -> Run workflow, or:
+#   gh workflow run build.yml -R syedahad2205/dajaj-pos -f platform=both -f build_number=6
+# Results (kept 14 days, `gh run download <run id>`):
+#   iOS     .ipa, uploaded to TestFlight (ASC app 6839892628) unless "upload" is off. Never submitted for review.
+#   Android .aab, attached as an artifact; drag it into Play Console -> Internal testing.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   IOS_DIST_P12_B64 / IOS_DIST_P12_PASSWORD   Apple Distribution certificate + key (team 8X8XFT235G) as .p12
+#   IOS_PROFILE_B64                            App Store profile "Dajaj Team App Store" (com.thestappen.dajajinternal)
+#   ASC_API_KEY_P8                             App Store Connect API key RMXMGB2VWR (.p8 contents)
+#   ANDROID_KEYSTORE_B64                       base64 of dajaj-upload.jks
+#   ANDROID_KEYSTORE_PROPERTIES                keystore.properties (storeFile is rewritten on the runner)
+name: Build app
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which app to build
+        type: choice
+        options: [android, ios, both]
+        default: both
+      build_number:
+        description: Build number (iOS CURRENT_PROJECT_VERSION / Android versionCode). Empty = the one in the repo.
+        type: string
+        required: false
+      upload:
+        description: Upload the iOS build to TestFlight
+        type: boolean
+        default: true
+
+concurrency:
+  group: build-${{ inputs.platform }}
+  cancel-in-progress: false
+
+env:
+  ASC_KEY_ID: RMXMGB2VWR
+  ASC_ISSUER_ID: 3739ef4d-2fdb-4b9d-a0be-a957e4f42b0b
+
+jobs:
+  android:
+    if: inputs.platform == 'android' || inputs.platform == 'both'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+        run: |
+          D="$RUNNER_TEMP/signing"; mkdir -p "$D"
+          echo "$KEYSTORE_B64" | base64 -d > "$D/dajaj-upload.jks"
+          printf '%s\n' "$KEYSTORE_PROPERTIES" | grep -v '^storeFile=' > "$D/keystore.properties"
+          echo "storeFile=$D/dajaj-upload.jks" >> "$D/keystore.properties"
+          echo "DAJAJ_KEYSTORE_PROPERTIES=$D/keystore.properties" >> "$GITHUB_ENV"
+      - run: npm ci --legacy-peer-deps
+      - name: Build signed .aab
+        working-directory: mobile/android
+        run: |
+          [ -n "${{ inputs.build_number }}" ] && sed -i -E "s/versionCode [0-9]+/versionCode ${{ inputs.build_number }}/" app/build.gradle
+          grep -E 'versionCode|versionName' app/build.gradle
+          ./gradlew bundleRelease --no-daemon
+          V=$(grep -oE 'versionCode [0-9]+' app/build.gradle | cut -d' ' -f2)
+          mkdir -p "$GITHUB_WORKSPACE/out" && cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/out/dajaj-team-$V.aab"
+          # Fail if the bundle was signed with the debug key (keystore.properties missing).
+          keytool -printcert -jarfile "$GITHUB_WORKSPACE/out/dajaj-team-$V.aab" | grep -E 'Owner:' | head -1
+          ! keytool -printcert -jarfile "$GITHUB_WORKSPACE/out/dajaj-team-$V.aab" | grep -q 'CN=Android Debug'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dajaj-android-${{ github.run_number }}
+          path: out/
+          retention-days: 14
+
+  ios:
+    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    runs-on: xcode-27  # Xcode 27 / iOS 27 SDK (Apple requires it for uploads from April 2027)
+    timeout-minutes: 90
+    env:
+      PROFILE_NAME: Dajaj Team App Store
+      BUNDLE_ID: com.thestappen.dajajinternal
+      PBXPROJ: mobile/ios/DajajFinance.xcodeproj/project.pbxproj
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Certificate, profile and API key
+        env:
+          P12_B64: ${{ secrets.IOS_DIST_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
+          ASC_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"; KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          echo "$P12_B64" | base64 -d > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$PROFILE_B64" | base64 -d > "$RUNNER_TEMP/p.mobileprovision"
+          UUID=$(security cms -D -i "$RUNNER_TEMP/p.mobileprovision" | plutil -extract UUID raw -)
+          cp "$RUNNER_TEMP/p.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s\n' "$ASC_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+          security find-identity -v -p codesigning "$KC"
+      - name: npm install and pods
+        working-directory: mobile
+        run: |
+          npm ci --legacy-peer-deps
+          # The repo's .xcode.env.local points at the Mac's Homebrew node.
+          echo "export NODE_BINARY=$(command -v node)" > ios/.xcode.env.local
+          cd ios && pod install
+      - name: Archive and export .ipa
+        run: |
+          # App target only: manual signing with the App Store profile (the repo keeps automatic signing for local work).
+          sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual; PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\"; \"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"Apple Distribution\";/" "$PBXPROJ"
+          if [ -n "${{ inputs.build_number }}" ]; then
+            sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = ${{ inputs.build_number }};/" "$PBXPROJ"
+          fi
+          grep -m2 -E 'CURRENT_PROJECT_VERSION|MARKETING_VERSION' "$PBXPROJ"
+          set -o pipefail
+          xcodebuild -workspace mobile/ios/DajajFinance.xcworkspace -scheme DajajFinance -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/DajajTeam.xcarchive" \
+            DEVELOPMENT_TEAM=8X8XFT235G archive > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E 'error:|The following build commands failed' -A3 "$RUNNER_TEMP/archive.log" | head -60; tail -40 "$RUNNER_TEMP/archive.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/archive.log"
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>teamID</key><string>8X8XFT235G</string>
+            <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/DajajTeam.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" | tail -5
+          B=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$RUNNER_TEMP/DajajTeam.xcarchive/Info.plist")
+          mkdir -p out && cp "$RUNNER_TEMP"/export/*.ipa "out/dajaj-team-ios-$B.ipa"
+          echo "IPA=out/dajaj-team-ios-$B.ipa" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dajaj-ios-${{ github.run_number }}
+          path: out/
+          retention-days: 14
+      - name: Upload to TestFlight
+        if: inputs.upload
+        run: xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+      - name: Remove keychain and key
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
